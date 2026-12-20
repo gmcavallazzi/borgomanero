@@ -137,7 +137,12 @@ uniform sampler2D noiseTex, groundTex, centreTex, piazzaTex, lightTex, farTex, w
 uniform sampler2DShadow shadowMap;
 const vec3 moonDir = vec3(.39, .62, .68);
 vec3 curve(vec3 p) { vec2 d = p.xz - eye.xz; p.y -= dot(d, d) * curveK; return p; }
-vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
+vec3 srgb(vec3 c) { return pow(max(c, 0.), vec3(2.2)); }
+// Guards against not-a-number values, which one bad pixel would otherwise smear into a flickering block through the glow pass.
+float ok(float v) { return v >= 0. ? min(v, 4096.) : 0.; }
+vec3 sane(vec3 c) { return vec3(ok(c.r), ok(c.g), ok(c.b)); }
+vec3 safeNorm(vec3 g) { float l = dot(g, g); return l > 1e-30 ? g * inversesqrt(l) : vec3(0., 1., 0.); }
+float fall(float a, float b, float x) { return 1. - smoothstep(b, a, x); }
 float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float fbm(vec2 p) {
@@ -156,11 +161,11 @@ vec3 skyBase(vec3 d) {
   return c + sunGlow * (pow(sd, 5.) * .3 + pow(sd, 48.) * .9);
 }
 vec3 applyFog(vec3 c, vec3 p) {
-  vec3 v = p - eye; float dist = length(v); vec3 d = v / dist;
+  vec3 v = p - eye; float dist = max(length(v), 1e-4); vec3 d = v / dist;
   float k = 1. / 1400., a = exp(-eye.y * k), b = exp(-p.y * k), dh = (p.y - eye.y) * k;
   float avg = abs(dh) > 1e-3 ? (a - b) / dh : a;
   float t = exp(-fogDensity * dist * avg);
-  return mix(skyBase(normalize(vec3(d.x, max(d.y, 0.) * .5 + .015, d.z))), c, t);
+  return sane(mix(skyBase(normalize(vec3(d.x, max(d.y, 0.) * .5 + .015, d.z))), c, t));
 }
 float shadow(vec3 p, vec3 n) {
   vec4 s = shadowMat * vec4(p + n * .4, 1.);
@@ -182,7 +187,7 @@ const terrainFragment = `
 in vec3 wp, nrm;
 out vec4 color;
 void main() {
-  vec3 n = normalize(nrm), p = wp;
+  vec3 n = safeNorm(nrm), p = wp;
   float dist = length(p - eye), alt = p.y, slope = 1. - n.y;
   vec2 fuv = (p.xz - farRect.xy) / (farRect.zw - farRect.xy);
   vec4 f = texture(farTex, fuv);
@@ -190,7 +195,7 @@ void main() {
   float n1 = fbm(p.xz / 9000.), n2 = fbm(p.xz / 1300.);
   // Lowland patchwork of fields and woods, then forest, pasture, rock and snow with height.
   vec2 cell = floor(mat2(.8, .6, -.6, .8) * p.xz / vec2(270., 190.));
-  float fh = h2(cell), patchwork = smoothstep(26000., 7000., dist);
+  float fh = h2(cell), patchwork = fall(26000., 7000., dist);
   vec3 field = mix(vec3(.19, .23, .08), vec3(.38, .33, .15), mix(.45, fh, patchwork));
   field = mix(field, vec3(.13, .22, .06), step(.62, fract(fh * 7.3)) * patchwork);
   vec3 forest = vec3(.032, .07, .028) * (.7 + .6 * n2);
@@ -213,7 +218,7 @@ void main() {
     g = mix(g, texture(centreTex, cu).rgb, smoothstep(0., .04, min(ce.x, ce.y)));
     vec2 pu = (p.xz - piazzaRect.xy) / (piazzaRect.zw - piazzaRect.xy), pe = min(pu, 1. - pu);
     if (min(pe.x, pe.y) > 0.) g = mix(g, texture(piazzaTex, pu).rgb, smoothstep(0., .08, min(pe.x, pe.y)));
-    g *= (.86 + .28 * fbm(p.xz / 70.)) * mix(1., .88 + .24 * fbm(p.xz / 2.2), smoothstep(90., 15., dist));
+    g *= (.86 + .28 * fbm(p.xz / 70.)) * mix(1., .88 + .24 * fbm(p.xz / 2.2), fall(90., 15., dist));
     c = mix(c, g, local);
     lamp = texture(lightTex, uv).r * local;
     town *= 1. - local;
@@ -228,7 +233,7 @@ void main() {
   lit += vec3(1., .6, .28) * sparkle * lampOn * (.3 + .6 * h2(floor(p.xz / 55.) + 7.)) * smoothstep(900., 2500., dist);
   if (water > 0.) {
     vec3 r = reflect(-V, vec3(0, 1, 0));
-    float fres = .04 + .96 * pow(1. - max(V.y, 0.), 5.);
+    float fres = .04 + .96 * pow(clamp(1. - V.y, 0., 1.), 5.);
     vec3 w = mix(vec3(.012, .035, .05) * (ambCol + sunCol * .3) * 2., skyBase(r), fres);
     w += sunCol * pow(max(dot(r, sunDir), 0.), 220.) * 2.;
     lit = mix(lit, w, water);
@@ -268,9 +273,9 @@ void main() {
   int mat = int(dat.x + .5), flags = int(dat.z + .5);
   float seed = dat.y, type = float(flags & 7), Ht = dat.w * .2;
   bool old = (flags & 8) != 0, feature = (flags & 16) != 0;
-  vec3 n = normalize(cross(dFdx(wp), dFdy(wp))), V = normalize(eye - wp);
+  vec3 n = safeNorm(cross(dFdx(wp), dFdy(wp))), V = normalize(eye - wp);
   if (dot(n, V) < 0.) n = -n;
-  float dist = length(eye - wp), fine = smoothstep(260., 40., dist);
+  float dist = length(eye - wp), fine = fall(260., 40., dist);
   float s1 = h1(seed), s2 = h1(seed + 17.), s3 = h1(seed + 41.), s4 = h1(seed + 73.);
   vec3 alb = vec3(.5), emit = vec3(0);
   float spec = 0., lampReach = .1, flood = 0., ao = 1., indoor = -1.;
@@ -308,7 +313,7 @@ void main() {
       float arc = y < spring ? abs(px) - ph : length(vec2(px, y - spring)) - ph;
       alb = y > gy ? trim * .95 : arc < .16 ? trim : alb;
       if (arc < 0. && y > .02) {
-        vec3 T = normalize(cross(vec3(0, 1, 0), n));
+        vec3 T = safeNorm(cross(vec3(0, 1, 0), n));
         float sg = sign(dot(dFdx(wp), T) * dFdx(uv.x) + dot(dFdy(wp), T) * dFdy(uv.x));
         vec3 d = vec3(dot(-V, T) * sg, -V.y, max(dot(-V, -n), .03));
         float tb = 3.3 / d.z, tf = d.y < 0. ? -y / d.y : 1e9, tc = d.y > 0. ? (3.6 - y) / d.y : 1e9, t = min(tb, min(tf, tc));
@@ -552,7 +557,7 @@ void main() {
   lit += alb * lampCol * lampOn * (texture(lightTex, luv).r * lampReach * 1.5 + flood * (.55 + .45 * max(n.y * .2 + .8, 0.)));
   if (indoor > 0.) lit = alb * (ambCol * 1.9 * indoor + sunCol * .3 * indoor * max(sunDir.y, 0.) + lampCol * lampOn * .32);
   vec3 r = reflect(-V, n);
-  lit += spec * (skyBase(r) * (.06 + .5 * pow(1. - max(dot(n, V), 0.), 4.)) + sunCol * sh * pow(max(dot(r, sunDir), 0.), 260.) * .45);
+  lit += spec * (skyBase(r) * (.06 + .5 * pow(clamp(1. - dot(n, V), 0., 1.), 4.)) + sunCol * sh * pow(max(dot(r, sunDir), 0.), 260.) * .45);
   color = vec4(applyFog(lit + emit, wp), 1.);
 }
 `
@@ -593,17 +598,17 @@ uniform float treeDetail;
 out vec4 color;
 void main() {
   float sd = info.x, kind = info.y;
-  vec3 V = normalize(eye - wp), ng = normalize(cross(dFdx(wp), dFdy(wp)));
+  vec3 V = normalize(eye - wp), ng = safeNorm(cross(dFdx(wp), dFdy(wp)));
   if (dot(ng, V) < 0.) ng = -ng;
   vec3 lit;
   if (info.z > .5) {
     vec3 bark = vec3(.085, .07, .055) * (.7 + .6 * texture(noiseTex, vec2(on.x * .3 + sd, wp.y * .4)).r);
     lit = bark * (sunCol * max(dot(ng, sunDir), 0.) * shadow(wp, ng) + ambCol * .5);
   } else {
-    vec3 n = normalize(ln * .8 + on * .5 + vec3(0, .3, 0));
+    vec3 n = safeNorm(ln * .8 + on * .5 + vec3(0, .3, 0));
     float clump = .5 * texture(noiseTex, on.xy * .9 + on.z * .7 + sd * 5.).r + .5 * texture(noiseTex, on.zy * 1.1 - on.x * .6 + sd * 9.).g;
     float leaf = texture(noiseTex, (on.xz * 3.1 + on.y * 2.3) * (kind > 1.5 ? 2. : 1.) + sd).b;
-    float facing = dot(normalize(ln), V);
+    float facing = dot(safeNorm(ln), V);
     if (treeDetail > .5 && leaf > .22 + facing * 1.35) discard;
     float hue = h1(sd * 7.1);
     vec3 green = mix(vec3(.035, .075, .025), vec3(.085, .125, .035), hue);
@@ -612,7 +617,7 @@ void main() {
     if (kind > 1.5) green = mix(vec3(.018, .045, .03), vec3(.03, .06, .03), hue) * (.75 + .5 * step(.5, fract((on.y * .5 + .5) * 5. + clump)));
     green *= .55 + .9 * clump;
     green *= .8 + .4 * leaf * treeDetail;
-    n = normalize(n + (clump - .5) * 1.2 * ng);
+    n = safeNorm(n + (clump - .5) * 1.2 * ng);
     float ao = .3 + .7 * smoothstep(-1., .6, on.y) * smoothstep(.2, .6, clump + .2);
     float wrap = max(dot(n, sunDir) * .65 + .35, 0.);
     float back = pow(max(dot(-V, sunDir), 0.), 3.) * (1. - abs(facing)) * .5;
@@ -650,8 +655,8 @@ vec3 masonry(vec2 q, float fine) {
   return c * mix(1., smoothstep(0., .07, f.x) * smoothstep(0., .12, f.y) * .6 + .4, fine);
 }
 void main() {
-  float zone = floor(zk.x + .5), t = zk.y, dist = length(eye - wp), fine = smoothstep(120., 15., dist);
-  vec3 V = normalize(eye - wp), n = normalize(cross(dFdx(wp), dFdy(wp)));
+  float zone = floor(zk.x + .5), t = zk.y, dist = length(eye - wp), fine = fall(120., 15., dist);
+  vec3 V = normalize(eye - wp), n = safeNorm(cross(dFdx(wp), dFdy(wp)));
   if (dot(n, V) < 0.) n = -n;
   vec2 uv = (wp.xz - localRect.xy) / (localRect.zw - localRect.xy);
   float lamp = texture(lightTex, uv).r, sh = shadow(wp, n);
@@ -661,14 +666,14 @@ void main() {
     float sx = (fract((ac.x + flow.x) / cell) - .5) * cell, ar = cell * .5 - .9, rise = min(flow.y - .55, ar * .85);
     if (abs(ac.x) < flow.x && ac.y < rise * sqrt(max(1. - sx * sx / (ar * ar), 0.))) discard;
     alb = masonry(vec2(ac.x, wp.y), fine) * 1.15;
-    alb = mix(alb, vec3(.06, .09, .04), smoothstep(1.2, 0., ac.y) * .6);
+    alb = mix(alb, vec3(.06, .09, .04), fall(1.2, 0., ac.y) * .6);
   } else if (zone == 4.) {
     alb = masonry(vec2(dot(wp.xz, vec2(.7, .7)), wp.y), fine) * mix(.45, 1.15, t);
   } else if (zone == 0.) {
     alb = texture(groundTex, uv).rgb;
     vec2 cu = (wp.xz - centreRect.xy) / (centreRect.zw - centreRect.xy), ce = min(cu, 1. - cu);
     alb = mix(alb, texture(centreTex, cu).rgb, smoothstep(0., .04, min(ce.x, ce.y)));
-    alb *= (.86 + .28 * fbm(wp.xz / 70.)) * mix(1., .88 + .24 * fbm(wp.xz / 2.2), smoothstep(90., 15., dist));
+    alb *= (.86 + .28 * fbm(wp.xz / 70.)) * mix(1., .88 + .24 * fbm(wp.xz / 2.2), fall(90., 15., dist));
   } else if (zone == 1.) {
     // Banks: gravel at the toe, dry reeds, then rough grass and bushes up to the street. Stone walls where it is steep.
     float tuft = fbm(vec2(ac.y * .35, t * 1.3)), bush = fbm(wp.xz / 6.);
@@ -678,20 +683,20 @@ void main() {
     slope = mix(slope, vec3(.03, .06, .025) * (.6 + .8 * fbm(wp.xz / .8)), smoothstep(.52, .66, bush) * .85);
     slope = mix(vec3(.21, .2, .17) * (.5 + 1. * fbm(wp.xz / .35)), slope, smoothstep(0., .1, t));
     vec3 wall = masonry(vec2(ac.y, wp.y), fine);
-    wall = mix(wall, vec3(.05, .08, .035), smoothstep(.3, 0., t) * .55);
+    wall = mix(wall, vec3(.05, .08, .035), fall(.3, 0., t) * .55);
     wall = mix(wall, vec3(.33, .32, .3), smoothstep(.93, .97, t));
     alb = mix(slope, wall, smoothstep(.4, .6, flow.z));
   } else {
     // Water: gravel bars hugging the banks, green depths midstream, ripples and riffles carried by the current.
     float a = min(abs(ac.x) / 6.5, 1.);
-    float bar = fbm(wp.xz / 30.) * .78 + a * .5, depth = smoothstep(.8, .45, bar);
-    vec2 dir = normalize(flow.xy);
+    float bar = fbm(wp.xz / 30.) * .78 + a * .5, depth = fall(.8, .45, bar);
+    vec2 dir = flow.xy / max(length(flow.xy), 1e-5);
     float speed = mix(.5, 1.4, depth * (1. - a * a));
     float h0 = ripple(wp.xz, dir, speed), ha = ripple(wp.xz + vec2(.35, 0.), dir, speed), hc = ripple(wp.xz + vec2(0., .35), dir, speed);
-    vec2 slope = vec2(ha - h0, hc - h0) / .35 * mix(.04, .2, smoothstep(350., 15., dist)) * (1.6 - depth * .6);
+    vec2 slope = vec2(ha - h0, hc - h0) / .35 * mix(.04, .2, fall(350., 15., dist)) * (1.6 - depth * .6);
     vec3 wn = normalize(vec3(-slope.x, 1., -slope.y)), r = reflect(-V, wn);
     r.y = abs(r.y);
-    float fres = .03 + .97 * pow(1. - max(dot(wn, V), 0.), 5.);
+    float fres = .03 + .97 * pow(clamp(1. - dot(wn, V), 0., 1.), 5.);
     vec3 pebbles = vec3(.2, .19, .16) * (.45 + 1.1 * fbm(wp.xz / .4));
     vec3 light = ambCol * 1.2 + sunCol * max(sunDir.y, 0.) * sh;
     vec3 bed = mix(pebbles * .34, vec3(.025, .05, .037), depth) * light;
@@ -753,7 +758,7 @@ flat in float kind;
 flat in vec3 size;
 out vec4 color;
 void main() {
-  vec3 n = normalize(cross(dFdx(wp), dFdy(wp))), V = normalize(eye - wp);
+  vec3 n = safeNorm(cross(dFdx(wp), dFdy(wp))), V = normalize(eye - wp);
   if (dot(n, V) < 0.) n = -n;
   vec3 alb = tint, emit = vec3(0); float spec = .3;
   if (kind == 1.) { alb = vec3(.02, .025, .03); spec = 1.; }
@@ -805,7 +810,7 @@ in vec3 tint;
 out vec4 color;
 void main() {
   float d = dot(q, q);
-  color = vec4(tint * (exp(-d * 5.) + .5 * exp(-d * 40.)) * smoothstep(1., .6, d), 1.);
+  color = vec4(sane(tint * (exp(-d * 5.) + .5 * exp(-d * 40.)) * fall(1., .6, d)), 1.);
 }
 `
 const screenVertex = `
@@ -831,7 +836,7 @@ void main() {
   c += sunCol * disc * 14. * smoothstep(-.02, .02, d.y);
   if (stars > 0. && d.y > 0.) {
     vec2 g = d.xz / (1. + d.y) * 150.; vec2 id = floor(g);
-    float h = h2(id), b = smoothstep(.07, 0., length(fract(g) - .5 - (vec2(h2(id + 3.), h2(id + 9.)) - .5) * .6)) * step(.9, h);
+    float h = h2(id), b = fall(.07, 0., length(fract(g) - .5 - (vec2(h2(id + 3.), h2(id + 9.)) - .5) * .6)) * step(.9, h);
     c += b * stars * (.5 + 2.5 * h2(id + 5.)) * vec3(.8, .88, 1.) * smoothstep(0., .25, d.y);
     c += stars * moonCol * 60. * smoothstep(.9996, .99975, dot(d, moonDir));
     c += stars * moonCol * 1.2 * pow(max(dot(d, moonDir), 0.), 90.);
@@ -846,7 +851,7 @@ void main() {
       c = mix(c, cc, dens * .85);
     }
   }
-  color = vec4(c, 1.);
+  color = vec4(sane(c), 1.);
 }
 `
 const brightFragment = `
@@ -856,7 +861,7 @@ uniform vec2 texel;
 out vec4 color;
 void main() {
   vec3 c = vec3(0);
-  for (int i = 0; i < 4; i++) c += texture(scene, uv + (vec2(i & 1, i >> 1) - .5) * 2. * texel).rgb;
+  for (int i = 0; i < 4; i++) { vec3 s = texture(scene, uv + (vec2(i & 1, i >> 1) - .5) * 2. * texel).rgb; c += vec3(s.r >= 0. ? min(s.r, 64.) : 0., s.g >= 0. ? min(s.g, 64.) : 0., s.b >= 0. ? min(s.b, 64.) : 0.); }
   c *= .25;
   color = vec4(c * smoothstep(.9, 2.2, max(c.r, max(c.g, c.b))), 1.);
 }
@@ -880,6 +885,7 @@ uniform float exposure;
 out vec4 color;
 void main() {
   vec3 c = texture(scene, uv).rgb + texture(bloom, uv).rgb * .55;
+  c = vec3(c.r >= 0. ? min(c.r, 4096.) : 0., c.g >= 0. ? min(c.g, 4096.) : 0., c.b >= 0. ? min(c.b, 4096.) : 0.);
   c *= exposure;
   c = clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.);
   c = pow(c, vec3(1. / 2.2));

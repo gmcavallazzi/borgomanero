@@ -248,6 +248,25 @@ if con:
     outside = [b for b in osmB if not comune.contains(b['poly'].centroid)]
     hs = sorted(u['h'] for u in units)
     print(f'BDTRE: {len(units)} volumes ({unknown} without a height) -> {len(newB) - minor} buildings, {minor} sheds and garages; {len(outside)} OpenStreetMap buildings kept outside the comune')
+    # The survey's "minor buildings" layer repeats some footprints that are already volumes, and overlaps itself; two
+    # copies of the same walls shimmer against each other, so keep one.
+    solid = [b for b in newB if b['typ'] != 6]; sheds = [b for b in newB if b['typ'] == 6]
+    stree = shapely.STRtree([b['poly'] for b in solid]) if solid else None
+    def shared(p, q):
+        try: return p.intersection(q).area
+        except Exception: return 0.
+    keep = []
+    for b in sheds:
+        p = b['poly']
+        if stree is not None and any(shared(p, solid[k]['poly']) > .35 * p.area for k in stree.query(p)): continue
+        keep.append(b)
+    keep.sort(key=lambda b: -b['poly'].area); kept = []
+    for b in keep:
+        p = b['poly']
+        if any(shared(p, q['poly']) > .35 * p.area for q in kept if q['poly'].intersects(p)): continue
+        kept.append(b)
+    print('duplicate sheds dropped', len(sheds) - len(kept))
+    newB = solid + kept
     print('  heights: median', hs[len(hs) // 2], 'p90', hs[int(len(hs) * .9)], 'max', hs[-1], '| towers with a surveyed height:', sum('bd_h' in b for b in towers))
     B = newB + outside
 # Hotel Ramoverde is mapped as a point only: give the building it stands in the look and height seen in photographs.
