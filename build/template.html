@@ -1,0 +1,2373 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Borgomanero at dusk</title>
+<style>
+  * { box-sizing: border-box }
+  html { overflow: hidden; overscroll-behavior: none }
+  body { margin: 0; background: #0a1220; color: #fff; font: 14px system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh; cursor: grab; touch-action: none }
+  canvas:active { cursor: grabbing }
+  nav {
+    position: fixed; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between;
+    padding: 64px 3vw 3vh; background: linear-gradient(transparent, #03060dc0);
+    pointer-events: none; transition: opacity .4s; user-select: none
+  }
+  nav > * { display: flex; align-items: center; gap: 8px; pointer-events: auto }
+  nav.hidden { opacity: 0 }
+  nav.hidden * { pointer-events: none }
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 44px; min-width: 40px;
+    padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer
+  }
+  button:hover, button:focus-visible { color: #ffd29a }
+  svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+  #view { font-size: 15px; font-weight: 500; letter-spacing: .02em }
+  #dusk { position: absolute; left: 50%; transform: translateX(-50%); gap: 14px }
+  input {
+    width: clamp(120px, 16vw, 260px); height: 36px; margin: 0; appearance: none; cursor: ew-resize;
+    background: linear-gradient(90deg, #ffe1a8, #ffab7c, #9a8fe0, #3b4f8f) center / 100% 2px no-repeat
+  }
+  input:focus { outline: none }
+  input:focus-visible { filter: drop-shadow(0 0 4px #fff9) }
+  input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #ffc886 }
+  input::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff }
+  #credit { position: fixed; right: 3vw; top: 2vh; max-width: 34vw; text-align: right; line-height: 1.5; font-size: 11px; opacity: .6; text-shadow: 0 1px 3px #000 }
+  #credit a { color: inherit }
+  #hint { position: fixed; left: 3vw; top: 2vh; max-width: 54vw; font-size: 12px; opacity: .8; text-shadow: 0 1px 3px #000; transition: opacity .4s; pointer-events: none }
+  #hint.hidden { opacity: 0 }
+  #where { position: fixed; left: 3vw; top: 7vh; font: 12px ui-monospace, monospace; background: #0008; padding: 4px 8px; border-radius: 4px }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0a1220; font-size: 15px; letter-spacing: .04em; transition: opacity .8s }
+  #loading.done { opacity: 0; pointer-events: none }
+  @media (max-width: 620px) {
+    nav { padding: 60px 12px 14px }
+    #view span { display: none }
+    #dusk { gap: 8px; left: 45% }
+    input { width: 27vw }
+  }
+</style>
+<canvas aria-label="Borgomanero in three dimensions. Drag to look around, use the keyboard to move, scroll or pinch to zoom."></canvas>
+<div id="loading">Building Borgomanero…</div>
+<div id="hint">Drag to look all round · W A S D or arrow keys to move · Q / E down and up · Shift to go faster · double-click a spot to go there · P shows where you are</div>
+<div id="where" hidden></div>
+<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · BDTRE 2026 © <a href="https://www.geoportale.piemonte.it/">Regione Piemonte</a> · relief: <a href="https://viewfinderpanoramas.org/">Viewfinder Panoramas</a></div>
+<nav aria-label="Scene controls">
+  <button id="view" title="Next view (C)" aria-label="Next view">
+    <svg viewBox="0 0 24 24"><path d="M4 7.2h3.1l1.5-2.4h6.8l1.5 2.4H20a1.6 1.6 0 0 1 1.6 1.6v8.6A1.6 1.6 0 0 1 20 19H4a1.6 1.6 0 0 1-1.6-1.6V8.8A1.6 1.6 0 0 1 4 7.2Z"/><circle cx="12" cy="12.9" r="3.5"/></svg>
+    <span>Monte Rosa</span>
+  </button>
+  <label id="dusk" title="Afternoon to night">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.9"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
+    <input type="range" min="0" max="1000" value="520" aria-label="Time of day">
+    <svg viewBox="0 0 24 24"><path d="M20.4 14.4A8.7 8.7 0 1 1 9.6 3.6a7 7 0 0 0 10.8 10.8Z"/></svg>
+  </label>
+  <div>
+    <button id="pause" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24" stroke-width="2.8"><path d="M8 5v14m8-14v14"/></svg></button>
+    <button id="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg></button>
+  </div>
+</nav>
+<script id="data" type="application/octet-stream"><!--DATA--></script>
+<script type="module">
+const canvas = document.querySelector('canvas')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' })
+const loading = document.querySelector('#loading')
+if (!gl) { loading.textContent = 'This page needs WebGL 2. Please enable hardware acceleration.'; throw Error('WebGL 2 unavailable') }
+const floatTargets = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
+
+const { sin, cos, PI, hypot, exp, floor, min, max, abs, sqrt, atan2, round } = Math
+const RAD = PI / 180
+const clamp = (v, a, b) => min(b, max(a, v))
+const mix = (a, b, t) => a + (b - a) * t
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
+let seed = 20261220
+function random() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+function hash(n) { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296 }
+
+// ---------------------------------------------------------------- data
+async function inflate(b64) {
+  const bin = atob(b64.trim()), bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()
+}
+const blob = await inflate(document.querySelector('#data').textContent)
+const headLength = new DataView(blob).getUint32(0, true)
+const head = JSON.parse(new TextDecoder().decode(new Uint8Array(blob, 4, headLength)))
+const arrayTypes = { int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array }
+const D = {}
+for (const [name, [type, offset, count]] of Object.entries(head.sections)) {
+  const T = arrayTypes[type], start = 4 + headLength + offset
+  D[name] = new T(blob.slice(start, start + count * T.BYTES_PER_ELEMENT))
+}
+function polylines(stream, unit) {
+  const out = []
+  for (let i = 0; i < stream.length;) {
+    const c = stream[i++], n = stream[i++], p = new Float32Array(n * 2)
+    let x = stream[i++], z = stream[i++]
+    p[0] = x / unit; p[1] = z / unit
+    for (let k = 1; k < n; k++) { x += stream[i++]; z += stream[i++]; p[2 * k] = x / unit; p[2 * k + 1] = z / unit }
+    out.push({ c, p })
+  }
+  return out
+}
+
+// Terrain heights on a 250 m grid. Each cell is split along the same diagonal as the mesh,
+// so anything placed with ground() sits exactly on the drawn surface.
+const [GX0, GZ0, CELL, NX, NZ] = head.grid
+const [LX0, LZ0, LX1, LZ1] = head.local
+const H = new Float32Array(NX * NZ)
+for (let j = 0, i = 0; j < NZ; j++) for (let k = 0, acc = 0; k < NX; k++, i++) { acc = (acc + D.dem[i]) & 65535; H[i] = acc / 10 }
+function ground(x, z) {
+  const fx = clamp((x - GX0) / CELL, 0, NX - 1.001), fz = clamp((z - GZ0) / CELL, 0, NZ - 1.001)
+  const k = floor(fx), j = floor(fz), u = fx - k, v = fz - j, i = j * NX + k
+  const a = H[i], b = H[i + 1], c = H[i + NX], d = H[i + NX + 1]
+  return u + v < 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d)
+}
+
+// ---------------------------------------------------------------- shaders
+const common = `#version 300 es
+precision highp float;
+precision highp sampler2DShadow;
+uniform mat4 viewProj, shadowMat;
+uniform vec3 eye, sunDir, sunCol, ambCol, zenith, horizonSun, horizonAway, sunGlow, moonCol, lampCol;
+uniform float time, lampOn, litFrac, fogDensity, curveK, shadowOn, nightGlow;
+uniform vec4 localRect, centreRect, piazzaRect, farRect;
+uniform vec2 piazzaPos;
+uniform sampler2D noiseTex, groundTex, centreTex, piazzaTex, lightTex, farTex, waterTex;
+uniform sampler2DShadow shadowMap;
+const vec3 moonDir = vec3(.39, .62, .68);
+vec3 curve(vec3 p) { vec2 d = p.xz - eye.xz; p.y -= dot(d, d) * curveK; return p; }
+vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
+float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
+float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float fbm(vec2 p) {
+  return .5 * texture(noiseTex, p).r + .25 * texture(noiseTex, p * 2.03 + .31).g
+       + .125 * texture(noiseTex, p * 4.01 + .7).b + .0625 * texture(noiseTex, p * 8.1 + .13).a;
+}
+// Sky without the sun disc, stars or clouds. The haze fades towards the same colours.
+vec3 skyBase(vec3 d) {
+  float h = max(d.y, 0.);
+  float toward = .5 + .5 * dot(normalize(d.xz + 1e-5), normalize(sunDir.xz + 1e-5));
+  vec3 hor = mix(horizonAway, horizonSun, toward * toward);
+  vec3 c = mix(hor, zenith, 1. - exp(-h * 3.4));
+  // Light from the plain: brighter to the south and east, towards Novara and Milan.
+  c += nightGlow * vec3(.055, .04, .026) * exp(-h * 9.) * (.45 + .55 * smoothstep(-.6, .8, dot(normalize(d.xz + 1e-5), vec2(.71, .71))));
+  float sd = max(dot(d, normalize(vec3(sunDir.x, max(sunDir.y, -.04), sunDir.z))), 0.);
+  return c + sunGlow * (pow(sd, 5.) * .3 + pow(sd, 48.) * .9);
+}
+vec3 applyFog(vec3 c, vec3 p) {
+  vec3 v = p - eye; float dist = length(v); vec3 d = v / dist;
+  float k = 1. / 1400., a = exp(-eye.y * k), b = exp(-p.y * k), dh = (p.y - eye.y) * k;
+  float avg = abs(dh) > 1e-3 ? (a - b) / dh : a;
+  float t = exp(-fogDensity * dist * avg);
+  return mix(skyBase(normalize(vec3(d.x, max(d.y, 0.) * .5 + .015, d.z))), c, t);
+}
+float shadow(vec3 p, vec3 n) {
+  vec4 s = shadowMat * vec4(p + n * .4, 1.);
+  vec3 q = s.xyz * .5 + .5;
+  vec2 e = min(q.xy, 1. - q.xy);
+  if (shadowOn < .5 || min(e.x, e.y) < 0. || q.z > 1.) return 1.;
+  float r = 0.;
+  for (int i = 0; i < 4; i++) r += texture(shadowMap, vec3(q.xy + (vec2(float(i & 1), float(i >> 1)) - .5) * (1.6 / 4096.), q.z - .00012));
+  return mix(1., r * .25, smoothstep(0., .04, min(e.x, e.y)));
+}
+`
+const terrainVertex = `
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+out vec3 wp, nrm;
+void main() { wp = position; nrm = normal; gl_Position = viewProj * vec4(curve(position), 1.); }
+`
+const terrainFragment = `
+in vec3 wp, nrm;
+out vec4 color;
+void main() {
+  vec3 n = normalize(nrm), p = wp;
+  float dist = length(p - eye), alt = p.y, slope = 1. - n.y;
+  vec2 fuv = (p.xz - farRect.xy) / (farRect.zw - farRect.xy);
+  vec4 f = texture(farTex, fuv);
+  float water = smoothstep(.3, .55, f.b), town = f.r;
+  float n1 = fbm(p.xz / 9000.), n2 = fbm(p.xz / 1300.);
+  // Lowland patchwork of fields and woods, then forest, pasture, rock and snow with height.
+  vec2 cell = floor(mat2(.8, .6, -.6, .8) * p.xz / vec2(270., 190.));
+  float fh = h2(cell), patchwork = smoothstep(26000., 7000., dist);
+  vec3 field = mix(vec3(.19, .23, .08), vec3(.38, .33, .15), mix(.45, fh, patchwork));
+  field = mix(field, vec3(.13, .22, .06), step(.62, fract(fh * 7.3)) * patchwork);
+  vec3 forest = vec3(.032, .07, .028) * (.7 + .6 * n2);
+  vec3 c = mix(field, forest, smoothstep(.4, .58, n1 + slope * 2.6 + smoothstep(330., 520., alt) * .36));
+  c = mix(c, vec3(.33, .31, .30), min(town, 1.) * .5);
+  c = mix(c, vec3(.19, .20, .085), smoothstep(1500., 2000., alt + n2 * 300.));
+  vec3 rock = vec3(.21, .195, .185) * (.7 + .6 * n2);
+  c = mix(c, rock, max(smoothstep(2050., 2500., alt + n2 * 300.), smoothstep(.3, .55, slope) * smoothstep(900., 1500., alt)));
+  c = mix(c, vec3(.84, .88, .95), smoothstep(2450., 2950., alt + n2 * 500. - slope * 600.));
+  // The surveyed town and its surroundings.
+  vec2 uv = (p.xz - localRect.xy) / (localRect.zw - localRect.xy);
+  vec2 e = min(uv, 1. - uv) * (localRect.zw - localRect.xy);
+  float local = smoothstep(0., 350., min(e.x, e.y));
+  float lamp = 0.;
+  if (local > 0.) {
+    if (texture(waterTex, (p.xz - localRect.xy) / (localRect.zw - localRect.xy)).b > .5) discard;
+    vec3 g = texture(groundTex, uv).rgb;
+    vec2 cu = (p.xz - centreRect.xy) / (centreRect.zw - centreRect.xy);
+    vec2 ce = min(cu, 1. - cu);
+    g = mix(g, texture(centreTex, cu).rgb, smoothstep(0., .04, min(ce.x, ce.y)));
+    vec2 pu = (p.xz - piazzaRect.xy) / (piazzaRect.zw - piazzaRect.xy), pe = min(pu, 1. - pu);
+    if (min(pe.x, pe.y) > 0.) g = mix(g, texture(piazzaTex, pu).rgb, smoothstep(0., .08, min(pe.x, pe.y)));
+    g *= (.86 + .28 * fbm(p.xz / 70.)) * mix(1., .88 + .24 * fbm(p.xz / 2.2), smoothstep(90., 15., dist));
+    c = mix(c, g, local);
+    lamp = texture(lightTex, uv).r * local;
+    town *= 1. - local;
+    water *= 1. - local;
+  }
+  vec3 V = normalize(eye - p);
+  float ndl = max(dot(n, sunDir), 0.), sh = shadow(p, n);
+  vec3 lit = c * (sunCol * ndl * sh + ambCol * (.55 + .45 * n.y) + moonCol * max(dot(n, moonDir), 0.));
+  lit += c * lampCol * lamp * lampOn * 1.6;
+  // Villages across the plain and up the valleys.
+  float sparkle = step(.9 - min(town, 1.) * .5, h2(floor(p.xz / 55.))) * step(.02, town);
+  lit += vec3(1., .6, .28) * sparkle * lampOn * (.3 + .6 * h2(floor(p.xz / 55.) + 7.)) * smoothstep(900., 2500., dist);
+  if (water > 0.) {
+    vec3 r = reflect(-V, vec3(0, 1, 0));
+    float fres = .04 + .96 * pow(1. - max(V.y, 0.), 5.);
+    vec3 w = mix(vec3(.012, .035, .05) * (ambCol + sunCol * .3) * 2., skyBase(r), fres);
+    w += sunCol * pow(max(dot(r, sunDir), 0.), 220.) * 2.;
+    lit = mix(lit, w, water);
+  }
+  color = vec4(applyFog(lit, p), 1.);
+}
+`
+const buildingVertex = `
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 uvw;
+layout(location=2) in vec4 data;
+out vec3 wp, uv;
+flat out vec4 dat;
+void main() { wp = position; uv = uvw; dat = data; gl_Position = viewProj * vec4(curve(position), 1.); }
+`
+const depthFragment = `
+out vec4 color;
+void main() { color = vec4(1.); }
+`
+// One fragment shader paints every built surface. dat = (material, seed, type and flags, height / 0.2 m).
+const buildingFragment = `
+in vec3 wp, uv;
+flat in vec4 dat;
+out vec4 color;
+vec3 wallTint(float s, float type, bool old) {
+  vec3 pal[10] = vec3[10](vec3(.86, .74, .50), vec3(.90, .84, .68), vec3(.84, .62, .46), vec3(.90, .87, .80), vec3(.80, .77, .70),
+    vec3(.87, .70, .56), vec3(.78, .66, .42), vec3(.93, .91, .86), vec3(.82, .56, .42), vec3(.74, .78, .70));
+  vec3 c = pal[int(s * 9.99)];
+  if (type == 3.) c = mix(vec3(.72, .73, .72), vec3(.86, .85, .80), s);
+  if (type == 6.) c = mix(vec3(.62, .58, .52), vec3(.78, .74, .66), s);
+  if (type == 4.) c = mix(vec3(.93, .87, .74), vec3(.92, .89, .80), s);
+  if (type == 5.) c = mix(vec3(.90, .80, .56), vec3(.88, .84, .74), s);
+  return srgb(old ? mix(c, vec3(.80, .70, .56), .25) : c);
+}
+const vec3 CREAM = vec3(.89, .79, .57), PINK = vec3(.70, .27, .16);   // linear values of the Collegiata's plaster and terracotta
+void main() {
+  int mat = int(dat.x + .5), flags = int(dat.z + .5);
+  float seed = dat.y, type = float(flags & 7), Ht = dat.w * .2;
+  bool old = (flags & 8) != 0, feature = (flags & 16) != 0;
+  vec3 n = normalize(cross(dFdx(wp), dFdy(wp))), V = normalize(eye - wp);
+  if (dot(n, V) < 0.) n = -n;
+  float dist = length(eye - wp), fine = smoothstep(260., 40., dist);
+  float s1 = h1(seed), s2 = h1(seed + 17.), s3 = h1(seed + 41.), s4 = h1(seed + 73.);
+  vec3 alb = vec3(.5), emit = vec3(0);
+  float spec = 0., lampReach = .1, flood = 0., ao = 1., indoor = -1.;
+  float a = uv.x, y = uv.y, L = floor(uv.z * 8. + .5) / 8.;
+  if (mat == 0) {
+    bool granite = feature && seed == 2., station = feature && seed == 3., villa = feature && seed == 5., palazzo = feature && (seed == 1. || station || villa), hotel = feature && seed == 4.;
+    bool orat = feature && seed == 6., striped = feature && seed == 7., gil = feature && seed == 8., glassy = feature && seed == 9., liceo = feature && seed == 10., bosco = feature && seed == 11.;
+    bool panel = glassy && L > 22., modern = gil || glassy || liceo;
+    vec3 base = wallTint(s1, type, old);
+    float floorH = 3.05;
+    vec3 shutter = srgb(s4 > .7 ? vec3(.22, .36, .28) : s4 > .45 ? vec3(.40, .27, .18) : vec3(.36, .40, .42));
+    if (granite) { base = srgb(vec3(.60, .585, .56)) * mix(1., .93 + .14 * h2(floor(vec2(a, y) * 4.)), fine * fine); floorH = 3.35; shutter = srgb(vec3(.34, .24, .18)); }
+    if (palazzo) { base = srgb(seed == 1. ? vec3(.93, .70, .58) : station ? vec3(.90, .60, .66) : vec3(.97, .91, .72)); floorH = (Ht - .5) / (seed == 1. ? 3. : 2.); shutter = srgb(station ? vec3(.2, .2, .22) : villa ? vec3(.43, .37, .31) : vec3(.47, .49, .52)); }
+    if (hotel) { base = srgb(y < 3.5 ? vec3(.57, .57, .58) : vec3(.91, .74, .32)); floorH = 3.1; }
+    if (orat) { base = srgb(vec3(.50, .48, .44)); floorH = Ht - .6; }
+    if (striped) { base = srgb(y < .9 || fract((y - .9) / 1.1) < .5 ? vec3(.93, .82, .58) : vec3(.74, .33, .22)); floorH = (Ht - .5) / 2.; }
+    if (gil) { base = srgb(vec3(.96, .47, .13)); floorH = (Ht - .5) / 2.; }
+    if (glassy) { base = panel ? srgb(vec3(.78, .77, .73)) : srgb(vec3(.60, .28, .21)) * mix(1., .86 + .14 * step(.12, fract(y / .24)), fine); floorH = (Ht - .5) / 2.; }
+    if (liceo) { base = srgb(vec3(.56, .56, .55)) * mix(1., .93 + .07 * step(.06, fract(a / 1.2)), fine); floorH = 3.3; }
+    if (bosco) { base = srgb(vec3(.95, .85, .58)); floorH = (Ht - .6) / 3.; }
+    base *= .9 + .2 * fbm(vec2(a * .02 + seed * .37, y * .012));
+    alb = base;
+    ao = mix(.62, 1., smoothstep(0., 7., y));
+    lampReach = exp(-max(y, 0.) / 5.5);
+    if (y < .7) alb = mix(base * .6, vec3(.3), .35);
+    if (y > Ht - .22) alb = base * .7;
+    vec3 trim = srgb(vec3(.93, .89, .78));
+    if (gil && y < .7) alb = trim * .92;
+    // Portici: the houses on Piazza Martiri stand on arcades. The walk behind the arches is drawn by tracing the view ray
+    // into a shallow room with a paved floor, a ceiling and a back wall of shop windows.
+    bool portico = (old || granite) && type != 4. && type != 6. && !palazzo && Ht > 7.5 && L > 3.2 && length(wp.xz - piazzaPos) < 38.;
+    float gy = portico ? 3.75 : 0.;
+    if (portico && y < gy + .3) {
+      float pb = max(1., floor(L / 3.7)), pw = L / pb, px = (fract(a / pw) - .5) * pw, ph = pw * .5 - .42, spring = 3.4 - ph;
+      float arc = y < spring ? abs(px) - ph : length(vec2(px, y - spring)) - ph;
+      alb = y > gy ? trim * .95 : arc < .16 ? trim : alb;
+      if (arc < 0. && y > .02) {
+        vec3 T = normalize(cross(vec3(0, 1, 0), n));
+        float sg = sign(dot(dFdx(wp), T) * dFdx(uv.x) + dot(dFdy(wp), T) * dFdy(uv.x));
+        vec3 d = vec3(dot(-V, T) * sg, -V.y, max(dot(-V, -n), .03));
+        float tb = 3.3 / d.z, tf = d.y < 0. ? -y / d.y : 1e9, tc = d.y > 0. ? (3.6 - y) / d.y : 1e9, t = min(tb, min(tf, tc));
+        vec3 hit = vec3(a, y, 0.) + d * t;
+        indoor = .28 + .6 * exp(-hit.z * .45);
+        if (t == tf) alb = srgb(vec3(.60, .57, .53)) * (.82 + .18 * step(.05, fract(hit.x / .7)) * step(.05, fract(hit.z / .7)));
+        else if (t == tc) { alb = base; indoor *= .75; }
+        else {
+          float sx = (fract(hit.x / pw) - .5) * pw, sid = floor(hit.x / pw) + seed;
+          alb = base * .9;
+          if (abs(sx) < pw * .37 && hit.y > .4 && hit.y < 2.55) {
+            alb = vec3(.04, .045, .055);
+            emit = mix(vec3(1., .7, .4), vec3(1., .9, .75), h1(sid)) * step(h1(sid * 7.3), litFrac * 1.5) * .4 * (.6 + .4 * smoothstep(.4, 2.55, hit.y));
+          } else if (abs(sx) < pw * .37 && hit.y > 2.7 && hit.y < 3.1) alb = srgb(mix(vec3(.2, .26, .2), vec3(.46, .18, .15), h1(sid * 3.)));
+        }
+      }
+    }
+    float floors = max(1., floor((Ht - gy - .3) / floorH));
+    float fy = (y - gy - .45) / floorH, flr = floor(fy), fl = flr + (portico ? 1. : 0.), ly = fract(fy) * floorH;
+    if (liceo && flr < floors && ly > .95 && ly < 2.65) alb = srgb(vec3(.62, .55, .70)) * (.92 + .16 * fbm(vec2(a * .3, y * .3)));
+    if (palazzo && !villa) {
+      if (ly < .2 || y > Ht - .55) alb = trim * (y > Ht - .55 ? .8 + .2 * step(.5, fract(a / .3)) : 1.);
+      if (min(a, L - a) < .55) alb = trim * (.9 + .1 * step(.5, fract(y / .45)));
+    }
+    if (type == 4.) { if (y > Ht - .6) alb = PINK * 1.1; if (abs(y - Ht + .9) < .12) alb = trim; }
+    float bayW = orat ? 4.6 : striped ? 3.4 : gil ? 3.8 : glassy ? 4.4 : liceo ? 3.2 : bosco ? 3.6 : type == 3. ? 5.5 : type == 4. ? 4.6 : granite ? 3.7 : palazzo ? 3.1 : mix(2.5, 3.5, s2), bays = floor(L / bayW);
+    if (bays >= 1. && y > gy + .45 && flr < floors && type != 6.) {
+      float bw = L / bays, bay = floor(a / bw), lx = (fract(a / bw) - .5) * bw;
+      float wh = h2(vec2(bay * 1.7 + L * 3.1 + seed, fl * 5.3 + seed * .11));
+      float hw = mix(.48, .62, s3), sill = .95, top = sill + mix(1.45, 1.7, s3);
+      bool shop = false, shutters = type < 2. && s4 > .25, arch = false;
+      if (villa) { hw = .5; top = sill + 1.55; shutters = true; if (fl == 0. && wh > .8) { sill = 0.; top = 2.9; hw = .95; arch = true; shutters = false; } }
+      else if (station) { hw = .6; top = sill + 2.; shutters = fl == 1.; if (fl == 0.) { sill = .2; top = 3.5; hw = .8; arch = true; } }
+      else if (palazzo) { hw = .58; top = sill + min(1.9, floorH - 1.7); shutters = fl == 1.; if (fl == 2.) { sill = .8; top = 1.75; hw = .5; } if (fl == 0.) { sill = .25; top = 3.1; hw = .85; arch = true; shop = wh > .3; } }
+      else if (orat) { hw = .62; sill = Ht * .28; top = Ht * .74; arch = true; shutters = false; }
+      else if (striped) { hw = .5; sill = 1.0; top = 3.0; arch = true; shutters = false; }
+      else if (gil) { hw = bw * .3; sill = 1.0; top = 2.5; shutters = false; }
+      else if (panel) { hw = bw * .46; sill = .9; top = floorH - .25; shutters = false; }
+      else if (glassy) { hw = .8; sill = 1.0; top = 2.5; shutters = false; }
+      else if (liceo) { hw = bw * .36; sill = 1.05; top = 2.55; shutters = false; }
+      else if (bosco) { hw = .6; sill = 1.1; top = sill + 2.2; shutters = false; }
+      else if (hotel) { hw = .74; sill = .95; top = 2.45; shutters = false; if (fl == 0.) { sill = .45; top = 2.7; hw = bw * .34; } }
+      else if (granite) { hw = .78; sill = .9; top = 2.55; shutters = false; if (fl == 0.) { sill = 0.; top = 3.2; hw = bw * .37; arch = true; shop = true; } }
+      else if (type == 3.) { hw = 2.2; sill = fl == floors - 1. ? floorH - 1.9 : 9.; top = sill + 1.1; shutters = false; }
+      else if (type == 4.) { hw = .55; sill = 9.; shutters = false; float cy = y / Ht;
+        if (cy > .42 && cy < .78 && abs(lx) < hw + .22) alb = PINK;
+        if (cy > .44 && cy < .76 && abs(lx) < hw) { alb = vec3(.03, .035, .05); emit = vec3(1., .62, .3) * litFrac * step(.8, wh) * .5; }
+        if (abs(lx) > bw * .5 - .24) alb = base * 1.1; }
+      else if (fl == 0.) {
+        if (type == 1. && wh > .35) { shop = true; hw = bw * .36; sill = .35; top = 2.65; }
+        else if (wh > .78) { hw = .52; sill = 0.; top = 2.2; shutters = false; }
+      }
+      if ((type == 2. || granite) && fl > 0. && h2(vec2(bay, seed)) > (granite ? .3 : .45) && ly < 1.05 && abs(lx) < bw * .42) {
+        alb = mix(base, vec3(.42, .43, .45), .55) * (ly < .12 ? .55 : .9 + .1 * step(.5, fract(a * 7.)));
+      }
+      bool inY = ly > sill && ly < top;
+      if (arch) inY = inY && (ly < top - hw || length(vec2(lx, ly - (top - hw))) < hw);
+      if (inY && abs(lx) < hw) {
+        float shut = step(wh, shop ? 0. : villa ? .55 : .2);
+        if (granite && fl > 0.) shut = step(mix(sill, top, .3 + .5 * wh), ly);
+        vec3 glass = vec3(.035, .045, .06);
+        float lit = step(h2(vec2(wh * 91., seed + fl)), shop ? litFrac * 1.5 : litFrac) * (1. - shut);
+        vec3 warm = mix(vec3(1., .58, .25), vec3(1., .82, .55), h1(wh * 37.));
+        if (h1(wh * 53.) > .93) warm = vec3(.55, .7, 1.);
+        float curtain = .55 + .45 * smoothstep(sill, top, ly) * (.8 + .2 * step(.5, fract(lx * 3. + wh)));
+        alb = mix(glass, shutter * (1. - .2 * fine * step(.4, fract(ly * 9.))), shut);
+        emit = warm * lit * curtain * (shop ? .95 : .6) + shut * vec3(1., .6, .28) * .05 * litFrac;
+        spec = 1. - shut;
+        float bar = max(step(abs(lx), .03), step(abs(ly - mix(sill, top, .6)), .03)) * fine * (shop ? 0. : 1.);
+        alb = mix(alb, vec3(.75), bar * (1. - shut)); emit *= 1. - bar * .8;
+        if (panel) { vec2 gb = fract(vec2(lx, ly) / .21); alb = mix(vec3(.5), srgb(vec3(.72, .79, .77)), mix(1., step(.1, gb.x) * step(.1, gb.y), fine)); emit = vec3(.85, .95, 1.) * litFrac * .14; spec = .4; }
+        if (gil) alb = mix(alb, srgb(vec3(.36, .2, .12)), step(hw - .1, abs(lx)));
+        if (villa && arch) { alb = srgb(vec3(.33, .2, .13)) * (.8 + .2 * step(.5, fract(lx * 3.))); emit = vec3(0); spec = 0.; }
+        if (hotel && fl > 0. && ly > mix(sill, top, .6)) { alb = srgb(vec3(.13, .37, .23)); emit *= .15; spec = 0.; }
+      } else if (inY && shutters && abs(lx) < hw * 1.95 && wh > .2) {
+        alb = shutter * (1. - .2 * fine * step(.4, fract(ly * 9.)));
+      } else if (ly > sill - .1 && ly < top + (palazzo && fl == 1. ? .45 : .12) && abs(lx) < hw + (palazzo ? .2 : .11) && type != 3. && !granite && !modern) {
+        alb = mix(base, trim, palazzo ? 1. : .6);
+      }
+      if (station && fl == 0. && !(inY && abs(lx) < hw)) {
+        // white and pink voussoirs round the arched doors
+        float spring = top - hw, away = ly < spring ? abs(lx) - hw : length(vec2(lx, ly - spring)) - hw;
+        float turn = ly < spring ? ly / .3 : spring / .3 + atan(abs(lx), ly - spring) * hw / .3;
+        if (away > 0. && away < .32 && ly > .1) alb = mix(trim, base * .92, step(.5, fract(turn)));
+      }
+      if (hotel && fl > 0. && abs(lx) < hw + .08 && ly > sill - .32 && ly <= sill) alb = mix(vec3(.5, .03, .04), vec3(.05, .2, .05), step(.45, h2(floor(vec2(a * 12., ly * 12.)))));
+      if (shop && !feature && ly > 2.75 && ly < 3.0) alb = mix(base, srgb(vec3(.5, .2, .16)), step(.5, s4) * .7);
+    }
+  } else if (mat == 1 || mat == 12) {
+    // Terracotta coppi: courses follow the slope, ribs run down it.
+    vec3 terra = mix(vec3(.63, .39, .29), vec3(.52, .34, .27), s1);
+    terra = mix(terra, vec3(.46, .38, .33), old ? .25 + .5 * s2 : .45 * s2);
+    if (s3 > .9 && !old) terra = vec3(.38, .35, .33);
+    if (mat == 12) terra = vec3(.40, .24, .19);
+    terra = srgb(terra);
+    float sl = max(length(n.xz), .15);
+    vec2 g = n.xz / sl;
+    float across = dot(wp.xz, vec2(-g.y, g.x)) / .23, course = wp.y / (.36 * sl);
+    float tile = h2(floor(vec2(across, course)) + seed);
+    float rib = .5 + .5 * cos(across * 6.2832);
+    alb = terra * (.82 + .36 * fbm(wp.xz / 14. + seed));
+    alb *= mix(1., (.72 + .5 * tile) * (.8 + .25 * rib) * (.85 + .15 * smoothstep(0., .25, fract(course))), fine);
+    alb *= mix(.8, 1., smoothstep(0., 1.6, a));
+    if (mat == 1 && s4 > .84 && !old && type < 3. && n.z > .12 && a > .9 && a < 3.1 && fract(across * .23 / 1.05) > .04) {
+      alb = vec3(.012, .016, .03); spec = 1.5;
+    }
+    lampReach = .05; flood = mat == 12 ? .12 : 0.;
+  } else if (mat == 2) {
+    alb = srgb(mix(vec3(.50, .49, .47), vec3(.66, .65, .62), s1)) * (.85 + .3 * fbm(wp.xz / 20.));
+    if (type == 3.) {
+      alb = srgb(s2 > .7 ? vec3(.62, .46, .38) : mix(vec3(.70, .72, .74), vec3(.86, .86, .84), s1));
+      alb *= .92 + .08 * step(.5, fract((wp.x * .8 + wp.z * .6) / 1.1)) * fine;
+      float sky = step(.9, fract((wp.x * .8 + wp.z * .6) / 13. + s3));
+      alb = mix(alb, vec3(.75, .8, .82), sky * .6);
+      emit = vec3(.9, .95, 1.) * sky * litFrac * step(.72, s4) * .25;
+    }
+    lampReach = .05;
+  } else if (mat == 3) {
+    // Bell towers. The Collegiata's: rough grey stone below, brick above, one tall arch a side in the belfry.
+    float lx = a - L * .5;
+    if (feature) {
+      float upper = smoothstep(Ht * .56, Ht * .6, y + .5 * fbm(vec2(a * .2, y * .2)));
+      vec2 sc = vec2(a / .62 + .5 * floor(y / .34), y / .34);
+      vec3 stone = srgb(vec3(.56, .54, .51)) * mix(1., .7 + .6 * h2(floor(sc)), fine) * (.8 + .4 * fbm(vec2(a, y) * .06));
+      vec3 brick = srgb(vec3(.70, .55, .46)) * mix(1., .85 + .3 * h2(floor(vec2(a / .5 + .5 * floor(y / .16), y / .16))), fine);
+      alb = mix(stone, brick, upper);
+      if (abs(lx) > L * .5 - .5) alb = mix(alb, stone * 1.15, .7);
+      if (abs(y - Ht * .58) < .18 || y > Ht - .5 || abs(y - (Ht - 5.6)) < .2) alb = srgb(vec3(.74, .70, .64));
+      float hw = L * .2, top = Ht - 1.2;
+      if (abs(lx) < hw + .3 && y > Ht - 4.9 && (y < top - hw || length(vec2(lx, y - (top - hw))) < hw + .3)) alb = PINK * 1.2;
+      if (abs(lx) < hw && y > Ht - 4.6 && (y < top - hw || length(vec2(lx, y - (top - hw))) < hw)) { alb = vec3(.03, .028, .025); emit = vec3(1., .62, .3) * lampOn * .3; }
+      if (abs(lx) < .22 && abs(y - Ht * .4) < 1.) alb = vec3(.04);
+      flood = .22;
+    } else {
+      vec3 base = srgb(mix(vec3(.72, .50, .38), vec3(.88, .80, .64), step(.45, s1)));
+      base *= .85 + .3 * fbm(vec2(a * .05 + seed, y * .03));
+      float brick = h2(floor(vec2(a / .5 + .5 * floor(y / .16), y / .16)));
+      alb = base * mix(1., .8 + .35 * brick, fine * .5);
+      float sH = 4.4, k = floor(y / sH), ly = y - k * sH;
+      if (ly > sH - .35) alb *= 1.15;
+      if (ly > sH - .8 && ly < sH - .35) alb *= .75 + .25 * step(.5, fract(a / .5));
+      if (abs(lx) > L * .5 - .45) alb *= 1.1;
+      if (y > Ht - sH) {
+        float hw = L * .27, top = Ht - .9, yy = y - (Ht - sH);
+        if (abs(lx) < hw && yy > .9 && (y < top - hw || length(vec2(lx, y - (top - hw))) < hw)) { alb = vec3(.03, .028, .025); emit = vec3(1., .62, .3) * lampOn * .35; }
+      } else if (k >= 1. && abs(lx) < .2 && ly > 1.3 && ly < 3.1) alb = vec3(.03, .028, .025);
+      flood = .16;
+    }
+    lampReach = exp(-max(y, 0.) / 7.);
+  } else if (mat == 4) {
+    // West front of the Collegiata: two orders of pilasters in cream plaster with terracotta-pink ornament.
+    float lx = a - L * .5, ax = abs(lx);
+    vec3 cream = CREAM * (.92 + .16 * fbm(vec2(a * .04, y * .03)));
+    alb = cream;
+    if (L > 6.) {
+      float pil = min(min(abs(ax - L * .47), abs(ax - L * .345)), abs(ax - L * .17));
+      bool upper = y > 8.1;
+      float yl = upper ? y - 8.1 : y;
+      if (pil < .36) alb = mix(cream * 1.06, PINK, .12 + .1 * step(.5, fract(lx * 4.)) * fine);
+      if (pil < .42 && ((y > 6.5 && y < 7.3) || (y > 13.4 && y < 14.1))) alb = PINK * 1.15;
+      if (pil < .44 && yl < .9) alb = cream * .8;
+      if ((y > 7.3 && y < 8.1) || y > 14.1) {
+        float f = fract(y * 2.6);
+        alb = mix(cream * 1.05, PINK, step(.55, f));
+        if (fract(a / .3) < .4 && f < .3) alb = PINK * .8;
+      }
+      // side bays: niches below, framed windows with balustrades above
+      float bx = abs(ax - L * .26);
+      if (!upper) {
+        if (bx < 1.0 && y > 1.1 && y < 5.3) alb = PINK;
+        if (bx < .78 && y > 1.3 && (y < 4.3 || length(vec2(bx, y - 4.3)) < .78)) alb = cream * .95;
+        if (bx < .5 && y > 1.9 && (y < 3.9 || length(vec2(bx, y - 3.9)) < .5)) alb = vec3(.16, .13, .11);
+        if (ax < 1.35 && y < 4.6) alb = vec3(.07, .045, .03);
+      } else if (y < 14.1) {
+        if (bx < 1.0 && y > 8.8 && y < 13.3) alb = PINK;
+        if (bx < .8 && y > 9.0 && y < 13.1) alb = cream;
+        if (bx < .55 && y > 10. && y < 12.6) { alb = vec3(.04, .045, .06); spec = 1.; }
+        if (bx < .8 && y > 9.0 && y < 9.9 && fract(a / .22) < .5) alb = PINK * .8;
+        if (ax < 1.75 && y > 8.9 && (y < 12.2 || length(vec2(ax, y - 12.2)) < 1.75)) alb = PINK;
+        if (ax < 1.45 && y > 9.1 && (y < 12.2 || length(vec2(ax, y - 12.2)) < 1.45)) alb = cream;
+        if (ax < 1.1 && y > 9.6 && (y < 12.2 || length(vec2(ax, y - 12.2)) < 1.1)) { alb = vec3(.04, .045, .06); spec = 1.; emit = vec3(1., .7, .4) * litFrac * .25; }
+      }
+    }
+    flood = .34; lampReach = exp(-max(y, 0.) / 9.);
+  } else if (mat == 5) {
+    // Plain solids: 0 granite, 1 pale stone, 2 cream plaster, 3 terracotta pink, 4 bronze, 5 dark metal, 6 cream with pink edging
+    int k = int(seed + .5);
+    alb = k == 0 ? srgb(vec3(.60, .59, .57)) * mix(1., .88 + .24 * h2(floor(wp.xz * 5.) + floor(wp.y * 5.)), fine * fine)
+        : k == 1 ? srgb(vec3(.80, .78, .73)) : k == 2 ? CREAM : k == 3 ? PINK * 1.1 : k == 4 ? vec3(.035, .04, .03) : k == 5 ? vec3(.03, .033, .036) : CREAM;
+    if (k == 8) alb = srgb(vec3(.63, .62, .58)) * (.72 + .5 * fbm(vec2(a * .5, y * .3)));
+    if (k == 10) alb = srgb(vec3(.96, .47, .13));
+    if (k == 11) { vec2 gb = fract(vec2(a, y) / .22); alb = mix(vec3(.55), srgb(vec3(.72, .80, .78)), mix(1., step(.1, gb.x) * step(.1, gb.y), fine)); emit = vec3(.85, .95, 1.) * litFrac * .2; spec = .5; }
+    if (k == 12) alb = srgb(vec3(.88, .83, .64));
+    if (k == 14) alb = srgb(vec3(.10, .30, .19));
+    if (k == 15) alb = vec3(.012, .012, .014);
+    if (k == 16) alb = srgb(vec3(.42, .09, .12));
+    if (k == 17) alb = srgb(vec3(.40, .25, .14)) * (.8 + .2 * step(.5, fract(y / .12)));
+    if (k == 18) { alb = vec3(.03, .035, .04); emit = vec3(1., .72, .38) * lampOn * (.55 + .35 * fbm(vec2(a * 1.3, y * 1.7))); spec = .8; }
+    if (k == 19) alb = srgb(vec3(.90, .86, .75));
+    if (k == 20) alb = srgb(vec3(.55, .09, .08));
+    if (k == 21) alb = srgb(vec3(.16, .34, .14)) * (.7 + .6 * h2(floor(wp.xz * 9.) + floor(wp.y * 9.)));
+    if (k == 9) { float rr = length(uv.xy) / max(uv.z, .01), th = atan(uv.y, uv.x), f = fract(log(max(rr, .05)) * 1.45 + th / 6.2832);
+      alb = srgb(vec3(.60, .59, .57)); if (rr > .02 && rr < .96 && f < .26) alb *= .5; if (rr > .96) alb *= .8; }
+    if (k == 7) { float fh = h2(floor(wp.xz * 5.)); alb = n.y < .5 ? vec3(.3) : fh > .55 ? mix(vec3(.6, .05, .08), mix(vec3(.75, .5, .05), vec3(.7, .65, .7), step(.85, fh)), step(.7, fh)) : vec3(.06, .14, .04); }
+    if (k == 6 && (min(a, L - a) < .25 || fract(y * 1.3) < .16)) alb = PINK;
+    if (k != 8) alb *= .85 + .3 * fbm(wp.xz * .3 + wp.y * .2);
+    flood = feature ? .3 : 0.; lampReach = .4;
+    spec = k == 4 ? .6 : 0.;
+  } else if (mat == 13) {
+    // Granite pedestal of the Immacolata: a framed inscription on each face of the die, weathered streaks below every ledge.
+    float lx = a - L * .5, px = abs(lx);
+    vec3 g = srgb(vec3(.61, .60, .57)) * mix(1., .88 + .24 * h2(floor(vec2(a, y) * 6.)), fine * fine);
+    g *= .78 + .4 * fbm(vec2(a * .13 + 3., y * .04));
+    if (y > .97 && y < 2.53) {
+      float fr = max(px - .8, max(1.18 - y, y - 2.34));
+      if (fr < 0.) {
+        g *= fr > -.05 ? .55 : .84;
+        float row = floor((2.24 - y) / .1), ly = fract((2.24 - y) / .1);
+        if (y < 2.24 && y > 1.32 && ly > .28 && ly < .6 && px < .68 - .3 * h1(row * 3.1) && h2(vec2(floor(lx / .04), row)) > .28) g *= mix(1., .5, fine);
+      } else if (fr < .07) g *= 1.14;
+      if (px > 1.02) g *= 1.08;
+    }
+    alb = g; flood = .3; lampReach = .4;
+  } else if (mat == 9) {
+    // Clock faces on the crown of the facade
+    vec2 q = vec2(a - L * .5, y - Ht);
+    float r = length(q);
+    alb = min(a, L - a) < .22 ? PINK : CREAM;
+    if (r < .86) alb = vec3(.05);
+    if (r < .76) alb = vec3(.82, .80, .74);
+    if (r < .7 && r > .58 && abs(fract(atan(q.y, q.x) / .5236) - .5) > .4) alb = vec3(.05);
+    if ((abs(q.x) < .035 && q.y > 0. && q.y < .55) || (abs(q.y - q.x * .5) < .04 && q.x > 0. && q.x < .38)) alb = vec3(.05);
+    flood = .34;
+  } else {
+    alb = srgb(mix(vec3(.62, .42, .32), vec3(.74, .68, .60), s2));
+    lampReach = .05;
+  }
+  float ndl = max(dot(n, sunDir), 0.), sh = shadow(wp, n);
+  vec3 lit = alb * (sunCol * ndl * sh + ambCol * (.58 + .42 * n.y) * ao + moonCol * max(dot(n, moonDir), 0.));
+  vec2 luv = (wp.xz - localRect.xy) / (localRect.zw - localRect.xy);
+  lit += alb * lampCol * lampOn * (texture(lightTex, luv).r * lampReach * 1.5 + flood * (.55 + .45 * max(n.y * .2 + .8, 0.)));
+  if (indoor > 0.) lit = alb * (ambCol * 1.9 * indoor + sunCol * .3 * indoor * max(sunDir.y, 0.) + lampCol * lampOn * .32);
+  vec3 r = reflect(-V, n);
+  lit += spec * (skyBase(r) * (.06 + .5 * pow(1. - max(dot(n, V), 0.), 4.)) + sunCol * sh * pow(max(dot(r, sunDir), 0.), 90.) * 1.5);
+  color = vec4(applyFog(lit + emit, wp), 1.);
+}
+`
+const treeVertex = `
+layout(location=0) in vec4 position;
+layout(location=1) in vec3 ipos;
+layout(location=2) in vec4 isize;
+layout(location=3) in vec3 normal;
+out vec3 wp, on, ln;
+flat out vec3 info;
+void main() {
+  float r = isize.x, h = isize.y, sd = isize.z, kind = isize.w;
+  info = vec3(sd, kind, position.w);
+  float c = cos(sd * 40.), s = sin(sd * 40.);
+  vec3 q = vec3(position.x * c - position.z * s, position.y, position.x * s + position.z * c);
+  ln = vec3(normal.x * c - normal.z * s, normal.y, normal.x * s + normal.z * c);
+  on = q;
+  if (position.w > .5) {
+    float tr = max(.13, r * .075), th = kind > .5 ? h * .22 : h * .45;
+    wp = ipos + vec3(q.x * tr * (1.25 - .35 * q.y), q.y * th, q.z * tr * (1.25 - .35 * q.y));
+  } else {
+    float lump = texture(noiseTex, q.xz * .23 + q.y * .19 + sd * 7.).r;
+    float t = clamp(q.y * .5 + .5, 0., 1.);
+    vec3 e;
+    if (kind < .5) { q *= .86 + .28 * lump; e = vec3(q.x * r, h * .63 + q.y * h * .37, q.z * r); }
+    else if (kind < 1.5) { float w = r * (1.08 - .82 * t) * (.9 + .2 * lump); e = vec3(q.x * w, h * .52 + q.y * h * .48, q.z * w); }
+    else { float w = r * (1.3 - 1.2 * t) * (.8 + .4 * lump); e = vec3(q.x * w, h * .56 + q.y * h * .44, q.z * w); }
+    wp = ipos + e;
+  }
+  gl_Position = viewProj * vec4(curve(wp), 1.);
+}
+`
+// Crowns are lumpy low-poly shells. Leaf clumps, gaps and a ragged outline come from noise in the fragment shader.
+const treeFragment = `
+in vec3 wp, on, ln;
+flat in vec3 info;
+uniform float treeDetail;
+out vec4 color;
+void main() {
+  float sd = info.x, kind = info.y;
+  vec3 V = normalize(eye - wp), ng = normalize(cross(dFdx(wp), dFdy(wp)));
+  if (dot(ng, V) < 0.) ng = -ng;
+  vec3 lit;
+  if (info.z > .5) {
+    vec3 bark = vec3(.085, .07, .055) * (.7 + .6 * texture(noiseTex, vec2(on.x * .3 + sd, wp.y * .4)).r);
+    lit = bark * (sunCol * max(dot(ng, sunDir), 0.) * shadow(wp, ng) + ambCol * .5);
+  } else {
+    vec3 n = normalize(ln * .8 + on * .5 + vec3(0, .3, 0));
+    float clump = .5 * texture(noiseTex, on.xy * .9 + on.z * .7 + sd * 5.).r + .5 * texture(noiseTex, on.zy * 1.1 - on.x * .6 + sd * 9.).g;
+    float leaf = texture(noiseTex, (on.xz * 3.1 + on.y * 2.3) * (kind > 1.5 ? 2. : 1.) + sd).b;
+    float facing = dot(normalize(ln), V);
+    if (treeDetail > .5 && leaf > .22 + facing * 1.35) discard;
+    float hue = h1(sd * 7.1);
+    vec3 green = mix(vec3(.035, .075, .025), vec3(.085, .125, .035), hue);
+    if (h1(sd * 3.3) > .8) green = vec3(.06, .09, .02);
+    if (kind > .5) green = vec3(.02, .05, .028);
+    if (kind > 1.5) green = mix(vec3(.018, .045, .03), vec3(.03, .06, .03), hue) * (.75 + .5 * step(.5, fract((on.y * .5 + .5) * 5. + clump)));
+    green *= .55 + .9 * clump;
+    green *= .8 + .4 * leaf * treeDetail;
+    n = normalize(n + (clump - .5) * 1.2 * ng);
+    float ao = .3 + .7 * smoothstep(-1., .6, on.y) * smoothstep(.2, .6, clump + .2);
+    float wrap = max(dot(n, sunDir) * .65 + .35, 0.);
+    float back = pow(max(dot(-V, sunDir), 0.), 3.) * (1. - abs(facing)) * .5;
+    lit = green * ao * (sunCol * (wrap + back) * shadow(wp, n * 2.) + ambCol * (.6 + .4 * n.y) + moonCol * .5);
+    vec2 luv = (wp.xz - localRect.xy) / (localRect.zw - localRect.xy);
+    lit += green * lampCol * lampOn * texture(lightTex, luv).r * .5 * (1. - smoothstep(-.2, .8, on.y));
+  }
+  color = vec4(applyFog(lit, wp), 1.);
+}
+`
+const riverVertex = `
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 tangent;     // flow direction and steepness of the bank (bridges: half span, clear height)
+layout(location=2) in vec2 across;      // metres from the centre line, metres along (bridges: along the span, above the water)
+layout(location=3) in vec2 kind;        // zone, and 0 at the water's edge to 1 at street level
+out vec3 wp, flow;
+out vec2 ac, zk;
+void main() { wp = position; flow = tangent; ac = across; zk = kind; gl_Position = viewProj * vec4(curve(position), 1.); }
+`
+// The Agogna in its channel. Zones: 0 street-level verge and bridge decks (painted like the ground), 1 bank,
+// 2 water, 4 stonework, 6 bridge sides with their arches cut out.
+const riverFragment = `
+in vec3 wp, flow;
+in vec2 ac, zk;
+out vec4 color;
+float swell(vec2 p) { return .6 * texture(noiseTex, p * .0045).r + .3 * texture(noiseTex, p * .013 + .37).g + .1 * texture(noiseTex, p * .041 + .11).b; }
+float ripple(vec2 p, vec2 dir, float speed) {
+  float a = fract(time * .2), b = fract(time * .2 + .5), reach = 5. * speed;
+  return mix(swell(p - dir * b * reach + 17.3), swell(p - dir * a * reach), 1. - abs(a * 2. - 1.));
+}
+vec3 masonry(vec2 q, float fine) {
+  float row = floor(q.y / .27), col = floor(q.x / .46 + .5 * mod(row, 2.));
+  vec2 f = vec2(fract(q.x / .46 + .5 * mod(row, 2.)), fract(q.y / .27));
+  vec3 c = vec3(.25, .24, .22) * (.55 + .8 * h2(vec2(col, row)));
+  return c * mix(1., smoothstep(0., .07, f.x) * smoothstep(0., .12, f.y) * .6 + .4, fine);
+}
+void main() {
+  float zone = floor(zk.x + .5), t = zk.y, dist = length(eye - wp), fine = smoothstep(120., 15., dist);
+  vec3 V = normalize(eye - wp), n = normalize(cross(dFdx(wp), dFdy(wp)));
+  if (dot(n, V) < 0.) n = -n;
+  vec2 uv = (wp.xz - localRect.xy) / (localRect.zw - localRect.xy);
+  float lamp = texture(lightTex, uv).r, sh = shadow(wp, n);
+  vec3 alb, extra = vec3(0);
+  if (zone == 6.) {
+    float span = 2. * flow.x, arches = span > 24. ? 2. : 1., cell = span / arches;
+    float sx = (fract((ac.x + flow.x) / cell) - .5) * cell, ar = cell * .5 - .9, rise = min(flow.y - .55, ar * .85);
+    if (abs(ac.x) < flow.x && ac.y < rise * sqrt(max(1. - sx * sx / (ar * ar), 0.))) discard;
+    alb = masonry(vec2(ac.x, wp.y), fine) * 1.15;
+    alb = mix(alb, vec3(.06, .09, .04), smoothstep(1.2, 0., ac.y) * .6);
+  } else if (zone == 4.) {
+    alb = masonry(vec2(dot(wp.xz, vec2(.7, .7)), wp.y), fine) * mix(.45, 1.15, t);
+  } else if (zone == 0.) {
+    alb = texture(groundTex, uv).rgb;
+    vec2 cu = (wp.xz - centreRect.xy) / (centreRect.zw - centreRect.xy), ce = min(cu, 1. - cu);
+    alb = mix(alb, texture(centreTex, cu).rgb, smoothstep(0., .04, min(ce.x, ce.y)));
+    alb *= (.86 + .28 * fbm(wp.xz / 70.)) * mix(1., .88 + .24 * fbm(wp.xz / 2.2), smoothstep(90., 15., dist));
+  } else if (zone == 1.) {
+    // Banks: gravel at the toe, dry reeds, then rough grass and bushes up to the street. Stone walls where it is steep.
+    float tuft = fbm(vec2(ac.y * .35, t * 1.3)), bush = fbm(wp.xz / 6.);
+    vec3 grass = mix(vec3(.085, .13, .045), vec3(.15, .16, .065), tuft) * (.8 + .4 * fbm(wp.xz / .6));
+    vec3 reed = mix(vec3(.17, .125, .055), vec3(.30, .235, .11), fbm(vec2(ac.y * 2.3, t * .35))) * (.7 + .6 * fbm(vec2(ac.y * 9., t * .6)));
+    vec3 slope = mix(reed, grass, smoothstep(.12, .55, t + (tuft - .5) * .6));
+    slope = mix(slope, vec3(.03, .06, .025) * (.6 + .8 * fbm(wp.xz / .8)), smoothstep(.52, .66, bush) * .85);
+    slope = mix(vec3(.21, .2, .17) * (.5 + 1. * fbm(wp.xz / .35)), slope, smoothstep(0., .1, t));
+    vec3 wall = masonry(vec2(ac.y, wp.y), fine);
+    wall = mix(wall, vec3(.05, .08, .035), smoothstep(.3, 0., t) * .55);
+    wall = mix(wall, vec3(.33, .32, .3), smoothstep(.93, .97, t));
+    alb = mix(slope, wall, smoothstep(.4, .6, flow.z));
+  } else {
+    // Water: gravel bars hugging the banks, green depths midstream, ripples and riffles carried by the current.
+    float a = min(abs(ac.x) / 6.5, 1.);
+    float bar = fbm(wp.xz / 30.) * .78 + a * .5, depth = smoothstep(.8, .45, bar);
+    vec2 dir = normalize(flow.xy);
+    float speed = mix(.5, 1.4, depth * (1. - a * a));
+    float h0 = ripple(wp.xz, dir, speed), ha = ripple(wp.xz + vec2(.35, 0.), dir, speed), hc = ripple(wp.xz + vec2(0., .35), dir, speed);
+    vec2 slope = vec2(ha - h0, hc - h0) / .35 * mix(.04, .2, smoothstep(350., 15., dist)) * (1.6 - depth * .6);
+    vec3 wn = normalize(vec3(-slope.x, 1., -slope.y)), r = reflect(-V, wn);
+    r.y = abs(r.y);
+    float fres = .03 + .97 * pow(1. - max(dot(wn, V), 0.), 5.);
+    vec3 pebbles = vec3(.2, .19, .16) * (.45 + 1.1 * fbm(wp.xz / .4));
+    vec3 light = ambCol * 1.2 + sunCol * max(sunDir.y, 0.) * sh;
+    vec3 bed = mix(pebbles * .34, vec3(.025, .05, .037), depth) * light;
+    vec3 mirror = mix(skyBase(r), vec3(.022, .04, .018) * (ambCol * 3. + sunCol * .5), smoothstep(.45, 1., a) * .8);
+    vec3 w = mix(bed, mirror, fres);
+    w += sunCol * sh * pow(max(dot(r, sunDir), 0.), 160.) * 3.;
+    w += smoothstep(.64, .8, h0) * smoothstep(.6, .8, bar) * .07 * light;
+    w += lampCol * lamp * lampOn * (.12 + .5 * fres);
+    vec3 dry = pebbles * (sunCol * max(dot(n, sunDir), 0.) * sh + ambCol);
+    color = vec4(applyFog(mix(w, dry * .8, smoothstep(.84, .87, bar)), wp), 1.);
+    return;
+  }
+  vec3 lit = alb * (sunCol * max(dot(n, sunDir), 0.) * sh + ambCol * (.55 + .45 * n.y) + moonCol * max(dot(n, moonDir), 0.));
+  lit += alb * lampCol * lamp * lampOn * 1.4;
+  color = vec4(applyFog(lit, wp), 1.);
+}
+`
+const signVertex = `
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 texcoord;
+out vec3 wp, tc;
+void main() { wp = position; tc = texcoord; gl_Position = viewProj * vec4(curve(position), 1.); }
+`
+const signFragment = `
+in vec3 wp, tc;
+uniform sampler2D signTex;
+out vec4 color;
+void main() {
+  vec3 alb = texture(signTex, tc.xy).rgb;
+  vec3 lit = alb * (sunCol * .35 * shadow(wp, vec3(0, 1, 0)) + ambCol + alb * lampOn * 1.1 + lampOn * .25);
+  if (tc.z > .5) {
+    // Neon tubes on an open frame: pale glass by day, green light after dusk.
+    float g = max(alb.r, max(alb.g, alb.b));
+    if (g < .1) discard;
+    lit = vec3(.3, .42, .34) * g * (ambCol * 1.5 + sunCol * .4) + vec3(.08, 1., .3) * g * lampOn * 3.4;
+  }
+  color = vec4(applyFog(lit, wp), 1.);
+}
+`
+const boxVertex = `
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 ipos;
+layout(location=2) in vec3 isize;
+layout(location=3) in vec2 iturn;
+layout(location=4) in vec3 icolor;
+out vec3 wp, lp, tint;
+flat out float kind;
+flat out vec3 size;
+void main() {
+  vec3 q = position * isize; float c = cos(iturn.x), s = sin(iturn.x);
+  wp = ipos + vec3(q.x * c - q.z * s, q.y + isize.y * .5, q.x * s + q.z * c);
+  lp = position; tint = icolor; kind = iturn.y; size = isize;
+  gl_Position = viewProj * vec4(curve(wp), 1.);
+}
+`
+const boxFragment = `
+in vec3 wp, lp, tint;
+flat in float kind;
+flat in vec3 size;
+out vec4 color;
+void main() {
+  vec3 n = normalize(cross(dFdx(wp), dFdy(wp))), V = normalize(eye - wp);
+  if (dot(n, V) < 0.) n = -n;
+  vec3 alb = tint, emit = vec3(0); float spec = .3;
+  if (kind == 1.) { alb = vec3(.02, .025, .03); spec = 1.; }
+  if (kind == 3.) spec = 0.;
+  if (kind == 2.) {
+    // Regional train: pale body, dark window band, coloured stripe.
+    float y = lp.y + .5, x = lp.x * size.x;
+    alb = vec3(.62, .64, .65);
+    if (y < .3) alb = tint;
+    if (abs(n.y) < .5 && y > .5 && y < .78 && abs(lp.x) < .46 && fract(x / 1.6) > .18) {
+      alb = vec3(.02, .025, .03); spec = 1.; emit = vec3(1., .86, .62) * lampOn * 1.3;
+    }
+    if (y > .93) alb = vec3(.28);
+  }
+  float ndl = max(dot(n, sunDir), 0.);
+  vec3 lit = alb * (sunCol * ndl * shadow(wp, n) + ambCol * (.6 + .4 * n.y) + moonCol * max(dot(n, moonDir), 0.));
+  vec2 luv = (wp.xz - localRect.xy) / (localRect.zw - localRect.xy);
+  lit += alb * lampCol * lampOn * texture(lightTex, luv).r;
+  vec3 r = reflect(-V, n);
+  lit += spec * (skyBase(r) * .12 + sunCol * pow(max(dot(r, sunDir), 0.), 60.));
+  color = vec4(applyFog(lit + emit, wp), 1.);
+}
+`
+// Lights are camera-facing discs. Far ones keep a minimum size on screen and dim instead.
+const spriteVertex = `
+layout(location=0) in vec2 corner;
+layout(location=1) in vec4 ipos;
+layout(location=2) in vec4 icolor;
+uniform vec3 camRight, camUp;
+uniform vec2 pixel, viewport;
+out vec2 q;
+out vec3 tint;
+void main() {
+  vec4 c = viewProj * vec4(curve(ipos.xyz), 1.);
+  float gate = icolor.a > .5 ? 1. : lampOn;
+  float radius = ipos.w, px = radius * pixel.y / max(c.w, .01), shown = clamp(px, 1.6, 6.);
+  float fade = min(1., px / shown); fade *= fade;
+  vec3 v = ipos.xyz - eye; float dist = length(v);
+  float k = 1. / 1400., a = exp(-eye.y * k);
+  tint = icolor.rgb * gate * fade * exp(-fogDensity * dist * a * .7);
+  q = corner;
+  gl_Position = c + vec4(corner * shown * 2. * c.w / viewport, 0, 0);
+  if (gate < .01) gl_Position = vec4(2, 2, 2, 1);
+}
+`
+const spriteFragment = `
+in vec2 q;
+in vec3 tint;
+out vec4 color;
+void main() {
+  float d = dot(q, q);
+  color = vec4(tint * (exp(-d * 5.) + .5 * exp(-d * 40.)) * smoothstep(1., .6, d), 1.);
+}
+`
+const screenVertex = `
+out vec2 uv;
+void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(uv * 2. - 1., 1., 1.); }
+`
+const skyFragment = `
+in vec2 uv;
+uniform vec3 camRight, camUp, camForward;
+uniform vec2 lens;
+uniform float stars, cloudCover;
+uniform vec3 cloudLit, cloudDark;
+out vec4 color;
+float cloudDensity(vec2 p) {
+  float d = fbm(p * .013 + vec2(time * .00035, 0.)) + .35 * fbm(p * .05 - vec2(0., time * .0006));
+  return smoothstep(cloudCover, cloudCover + .22, d / 1.35);
+}
+void main() {
+  vec2 s = uv * 2. - 1.;
+  vec3 d = normalize(camForward + camRight * s.x * lens.x + camUp * s.y * lens.y);
+  vec3 c = skyBase(d);
+  float disc = smoothstep(.99992, .99997, dot(d, sunDir));
+  c += sunCol * disc * 14. * smoothstep(-.02, .02, d.y);
+  if (stars > 0. && d.y > 0.) {
+    vec2 g = d.xz / (1. + d.y) * 150.; vec2 id = floor(g);
+    float h = h2(id), b = smoothstep(.07, 0., length(fract(g) - .5 - (vec2(h2(id + 3.), h2(id + 9.)) - .5) * .6)) * step(.9, h);
+    c += b * stars * (.5 + 2.5 * h2(id + 5.)) * vec3(.8, .88, 1.) * smoothstep(0., .25, d.y);
+    c += stars * moonCol * 60. * smoothstep(.9996, .99975, dot(d, moonDir));
+    c += stars * moonCol * 1.2 * pow(max(dot(d, moonDir), 0.), 90.);
+  }
+  if (d.y > .015) {
+    vec2 p = d.xz / d.y;
+    float fade = smoothstep(.015, .14, d.y), dens = cloudDensity(p) * fade;
+    if (dens > 0.) {
+      float toSun = cloudDensity(p + normalize(sunDir.xz + 1e-4) * 1.2);
+      vec3 cc = mix(cloudLit, cloudDark, clamp(toSun * .8 + (1. - fade) * .2, 0., 1.));
+      cc += sunGlow * pow(max(dot(d, sunDir), 0.), 6.) * (1. - toSun) * 1.2;
+      c = mix(c, cc, dens * .85);
+    }
+  }
+  color = vec4(c, 1.);
+}
+`
+const brightFragment = `
+in vec2 uv;
+uniform sampler2D scene;
+uniform vec2 texel;
+out vec4 color;
+void main() {
+  vec3 c = vec3(0);
+  for (int i = 0; i < 4; i++) c += texture(scene, uv + (vec2(i & 1, i >> 1) - .5) * 2. * texel).rgb;
+  c *= .25;
+  color = vec4(c * smoothstep(.9, 2.2, max(c.r, max(c.g, c.b))), 1.);
+}
+`
+const blurFragment = `
+in vec2 uv;
+uniform sampler2D scene;
+uniform vec2 texel;
+out vec4 color;
+void main() {
+  vec3 c = texture(scene, uv).rgb * .227;
+  c += (texture(scene, uv + texel * 1.385).rgb + texture(scene, uv - texel * 1.385).rgb) * .316;
+  c += (texture(scene, uv + texel * 3.231).rgb + texture(scene, uv - texel * 3.231).rgb) * .07;
+  color = vec4(c, 1.);
+}
+`
+const finalFragment = `
+in vec2 uv;
+uniform sampler2D scene, bloom;
+uniform float exposure;
+out vec4 color;
+void main() {
+  vec3 c = texture(scene, uv).rgb + texture(bloom, uv).rgb * .55;
+  c *= exposure;
+  c = clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.);
+  c = pow(c, vec3(1. / 2.2));
+  vec2 v = uv - .5;
+  c *= 1. - dot(v, v) * .42;
+  c += (h2(gl_FragCoord.xy + fract(time)) - .5) / 255.;
+  color = vec4(c, 1.);
+}
+`
+
+// ---------------------------------------------------------------- WebGL helpers
+function program(vertex, fragment) {
+  const p = gl.createProgram()
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(type)
+    gl.shaderSource(s, common + source); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s) + source.slice(0, 200))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p))
+  const u = {}
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+    const info = gl.getActiveUniform(p, i)
+    u[info.name] = { at: gl.getUniformLocation(p, info.name), type: info.type }
+  }
+  return { p, u }
+}
+const samplers = { waterTex: 10, noiseTex: 0, groundTex: 1, centreTex: 2, lightTex: 3, farTex: 4, shadowMap: 5, scene: 6, bloom: 7, signTex: 8, piazzaTex: 9 }
+function use(prog, values) {
+  gl.useProgram(prog.p)
+  for (const name in prog.u) {
+    const { at, type } = prog.u[name], v = name in samplers ? samplers[name] : values[name]
+    if (v === undefined) continue
+    if (name in samplers) gl.uniform1i(at, v)
+    else if (type === gl.FLOAT) gl.uniform1f(at, v)
+    else if (type === gl.FLOAT_VEC2) gl.uniform2fv(at, v)
+    else if (type === gl.FLOAT_VEC3) gl.uniform3fv(at, v)
+    else if (type === gl.FLOAT_VEC4) gl.uniform4fv(at, v)
+    else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(at, false, v)
+  }
+}
+function buffer(data, target = gl.ARRAY_BUFFER, usage = gl.STATIC_DRAW) {
+  const b = gl.createBuffer()
+  gl.bindBuffer(target, b); gl.bufferData(target, data, usage)
+  return b
+}
+function attribute(at, size, type = gl.FLOAT, stride = 0, offset = 0, divisor = 0, normalized = false) {
+  gl.enableVertexAttribArray(at)
+  gl.vertexAttribPointer(at, size, type, normalized, stride, offset)
+  gl.vertexAttribDivisor(at, divisor)
+}
+function texture(unit, source, { format = gl.RGBA8, filter = gl.LINEAR_MIPMAP_LINEAR, wrap = gl.CLAMP_TO_EDGE, width, height } = {}) {
+  const t = gl.createTexture()
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t)
+  if (source instanceof HTMLCanvasElement) gl.texImage2D(gl.TEXTURE_2D, 0, format, gl.RGBA, gl.UNSIGNED_BYTE, source)
+  else gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, source)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap)
+  if (filter === gl.LINEAR_MIPMAP_LINEAR) gl.generateMipmap(gl.TEXTURE_2D)
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
+  if (aniso && filter === gl.LINEAR_MIPMAP_LINEAR) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8)
+  return t
+}
+// A growing mesh of (position, uvw, data) vertices and triangle indices.
+function builder() {
+  let cap = 1 << 16, n = 0, ni = 0
+  let pos = new Float32Array(cap * 3), uvw = new Float32Array(cap * 3), dat = new Uint8Array(cap * 4), idx = new Uint32Array(cap * 3)
+  const grow = (a, T, size) => { const b = new T(size); b.set(a); return b }
+  return {
+    get count() { return n },
+    vertex(x, y, z, u, v, w, m, s, f, h) {
+      if (n === cap) { cap *= 2; pos = grow(pos, Float32Array, cap * 3); uvw = grow(uvw, Float32Array, cap * 3); dat = grow(dat, Uint8Array, cap * 4) }
+      pos[n * 3] = x; pos[n * 3 + 1] = y; pos[n * 3 + 2] = z
+      uvw[n * 3] = u; uvw[n * 3 + 1] = v; uvw[n * 3 + 2] = w
+      dat[n * 4] = m; dat[n * 4 + 1] = s; dat[n * 4 + 2] = f; dat[n * 4 + 3] = h
+      return n++
+    },
+    triangle(a, b, c) {
+      if (ni + 3 > idx.length) idx = grow(idx, Uint32Array, idx.length * 2)
+      idx[ni++] = a; idx[ni++] = b; idx[ni++] = c
+    },
+    quad(a, b, c, d) { this.triangle(a, b, c); this.triangle(a, c, d) },
+    finish() {
+      const vao = gl.createVertexArray()
+      gl.bindVertexArray(vao)
+      buffer(pos.subarray(0, n * 3)); attribute(0, 3)
+      buffer(uvw.subarray(0, n * 3)); attribute(1, 3)
+      buffer(dat.subarray(0, n * 4)); attribute(2, 4, gl.UNSIGNED_BYTE)
+      buffer(idx.subarray(0, ni), gl.ELEMENT_ARRAY_BUFFER)
+      gl.bindVertexArray(null)
+      return { vao, count: ni }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- matrices
+function perspective(fovY, aspect, near, far) {
+  const f = 1 / Math.tan(fovY / 2), m = new Float32Array(16)
+  m[0] = f / aspect; m[5] = f; m[10] = (far + near) / (near - far); m[11] = -1; m[14] = 2 * far * near / (near - far)
+  return m
+}
+function ortho(r, near, far) {
+  const m = new Float32Array(16)
+  m[0] = 1 / r; m[5] = 1 / r; m[10] = -2 / (far - near); m[14] = -(far + near) / (far - near); m[15] = 1
+  return m
+}
+function viewMatrix(eye, right, up, forward) {
+  const m = new Float32Array(16), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  m.set([right[0], up[0], -forward[0], 0, right[1], up[1], -forward[1], 0, right[2], up[2], -forward[2], 0,
+    -dot(right, eye), -dot(up, eye), dot(forward, eye), 1])
+  return m
+}
+function multiply(a, b) {
+  const m = new Float32Array(16)
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    m[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]
+  }
+  return m
+}
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const normalize = a => { const l = hypot(...a); return a.map(v => v / l) }
+
+// ---------------------------------------------------------------- buildings
+const city = builder()
+const footprints = []       // outer rings for the ground paint and the density grid
+const DENSITY = 50, DW = Math.ceil((LX1 - LX0) / DENSITY), DH = Math.ceil((LZ1 - LZ0) / DENSITY)
+const density = new Uint8Array(DW * DH)
+function wall(ax, az, bx, bz, y0, y1, base, m, s, f, h) {
+  const len = hypot(bx - ax, bz - az)
+  if (len < .05) return
+  const a = city.vertex(ax, y0, az, 0, y0 - base, len, m, s, f, h), b = city.vertex(bx, y0, bz, len, y0 - base, len, m, s, f, h)
+  const c = city.vertex(bx, y1, bz, len, y1 - base, len, m, s, f, h), d = city.vertex(ax, y1, az, 0, y1 - base, len, m, s, f, h)
+  city.quad(a, b, c, d)
+}
+// A box turned by angle, with walls that carry facade coordinates.
+function block(x, z, y0, y1, hw, hd, angle, m, s, f, h, top = m, base = y0, bottom = false) {
+  const c = cos(angle), sn = sin(angle)
+  const p = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [x + u * c - v * sn, z + u * sn + v * c])
+  for (let i = 0; i < 4; i++) wall(...p[i], ...p[(i + 1) % 4], y0, y1, base, m, s, f, h)
+  city.quad(...p.map(q => city.vertex(q[0], y1, q[1], 0, 0, 0, top, s, f, h)))
+  if (bottom) city.quad(...p.map(q => city.vertex(q[0], y0, q[1], 0, 0, 0, top, s, f, h)))
+  return p
+}
+function cylinder(x, z, y0, y1, r, m, s, f, sides = 10, r1 = r) {
+  const ring = (rad, y) => Array.from({ length: sides }, (_, i) => city.vertex(x + cos(i / sides * 2 * PI) * rad, y, z + sin(i / sides * 2 * PI) * rad, i, y - y0, sides, m, s, f, 0))
+  const a = ring(r, y0), b = ring(r1, y1), top = city.vertex(x, y1, z, 0, 0, 0, m, s, f, 0)
+  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; city.quad(a[i], a[j], b[j], b[i]); city.triangle(b[i], b[j], top) }
+}
+// Triangular prism with its ridge along the depth axis: pediments and tympana.
+function gable(x, z, y, hw, hd, angle, rise, m, s, f, h, roof = m, base = y) {
+  const c = cos(angle), sn = sin(angle), at = (u, v) => [x + u * c - v * sn, z + u * sn + v * c]
+  for (const v of [-hd, hd]) {
+    const [l, r, t] = [at(-hw, v), at(hw, v), at(0, v)]
+    city.triangle(city.vertex(l[0], y, l[1], 0, y - base, hw * 2, m, s, f, h), city.vertex(r[0], y, r[1], hw * 2, y - base, hw * 2, m, s, f, h), city.vertex(t[0], y + rise, t[1], hw, y + rise - base, hw * 2, m, s, f, h))
+  }
+  for (const u of [-hw, hw]) {
+    const q = [at(u, -hd), at(u, hd), at(0, hd), at(0, -hd)]
+    city.quad(...q.map((p, i) => city.vertex(p[0], y + (i > 1 ? rise : 0), p[1], i > 1 ? 2 : 0, 0, 0, roof, s, f, 0)))
+  }
+}
+// Square shaft whose half-width follows a profile of [height, half-width] pairs: plinths, mouldings, waisted blocks.
+function pillar(x, z, y, angle, profile, m, s, f, L) {
+  for (let k = 0; k < 4; k++) {
+    const nx = cos(angle + k * PI / 2), nz = sin(angle + k * PI / 2), tx = -nz, tz = nx
+    let prev
+    for (const [h, w] of profile) {
+      const a = city.vertex(x + nx * w - tx * w, y + h, z + nz * w - tz * w, L / 2 - w, h, L, m, s, f, 0)
+      const b = city.vertex(x + nx * w + tx * w, y + h, z + nz * w + tz * w, L / 2 + w, h, L, m, s, f, 0)
+      if (prev) city.quad(prev[0], prev[1], b, a)
+      prev = [a, b]
+    }
+  }
+  const [h, w] = profile[profile.length - 1], c = cos(angle), sn = sin(angle)
+  city.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => city.vertex(x + (u * c - v * sn) * w, y + h, z + (u * sn + v * c) * w, 0, h, L, m, s, f, 0)))
+}
+// A carved scroll: a disc standing proud of a face, with the spiral drawn by the shader.
+function scroll(x, y, z, nx, nz, r, d0, d1, hand, f) {
+  const tx = -nz, tz = nx, n = 16, P = (t, d) => [x + nx * d + tx * cos(t) * r, y + sin(t) * r, z + nz * d + tz * cos(t) * r]
+  const mid = city.vertex(x + nx * d1, y, z + nz * d1, 0, 0, r, 5, 9, f, 0), front = [], back = []
+  for (let i = 0; i <= n; i++) {
+    const t = i / n * 2 * PI, a = P(t, d1), b = P(t, d0)
+    front.push(city.vertex(a[0], a[1], a[2], hand * cos(t) * r, sin(t) * r, r, 5, 9, f, 0))
+    back.push(city.vertex(b[0], b[1], b[2], hand * cos(t) * r, sin(t) * r, r, 5, 9, f, 0))
+  }
+  for (let i = 0; i < n; i++) { city.triangle(mid, front[i], front[i + 1]); city.quad(front[i], front[i + 1], back[i + 1], back[i]) }
+}
+// The Immacolata: a robed figure built from elliptical rings, veiled, one hand to her breast, a ring of stars round her head.
+function figure(x, z, y, face) {
+  const fx = cos(face), fz = sin(face), tx = -fz, tz = fx
+  const W = (l, h, f) => [x + tx * l + fx * f, y + h, z + tz * l + fz * f]
+  const lathe = (rings, from = 0, to = 2 * PI, n = 18) => {
+    let prev
+    rings.forEach(([h, ra, rf, ca = 0, cf = 0, fold = 0], ri) => {
+      const row = []
+      for (let i = 0; i <= n; i++) {
+        const t = from + (to - from) * i / n, k = 1 + fold * sin(t * 9 + ri * 1.3)
+        const p = W(ca + cos(t) * ra * k, h, cf + sin(t) * rf * k)
+        row.push(city.vertex(p[0], p[1], p[2], t, h, 0, 5, 8, 16, 0))
+      }
+      if (prev) for (let i = 0; i < n; i++) city.quad(prev[i], prev[i + 1], row[i + 1], row[i])
+      prev = row
+    })
+  }
+  const limb = (a, b, r0, r1) => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], u = normalize(cross(d, abs(d[1]) > .9 * hypot(...d) ? [1, 0, 0] : [0, 1, 0])), v = normalize(cross(d, u))
+    const ring = (c, r) => Array.from({ length: 8 }, (_, i) => {
+      const t = i / 7 * 2 * PI, o = u.map((e, j) => (e * cos(t) + v[j] * sin(t)) * r), p = W(c[0] + o[0], c[1] + o[1], c[2] + o[2])
+      return city.vertex(p[0], p[1], p[2], t, c[1], 0, 5, 8, 16, 0)
+    })
+    const A = ring(a, r0), B = ring(b, r1)
+    for (let i = 0; i < 7; i++) city.quad(A[i], A[i + 1], B[i + 1], B[i])
+  }
+  lathe([[0, .34, .34], [.07, .41, .41], [.2, .37, .37], [.3, .24, .24]])                                             // the globe under her feet
+  lathe([[.22, .37, .31, 0, 0, .1], [.5, .32, .27, .01, 0, .09], [.85, .29, .24, .03, .02, .07], [1.15, .3, .24, .05, 0, .05], [1.38, .25, .2, .03, -.01, .03],
+    [1.58, .28, .21, .01, 0, .02], [1.74, .3, .2, -.01, 0], [1.82, .21, .16, -.01, 0], [1.9, .085, .085, -.02, .01]])     // robe
+  lathe([[1.88, .075, .075, -.02, .01], [1.97, .07, .075, -.03, .02], [2.0, .1, .11, -.04, .03], [2.07, .125, .135, -.05, .035], [2.15, .115, .125, -.055, .035],
+    [2.21, .07, .08, -.055, .03], [2.235, .005, .005, -.055, .03]], 0, 2 * PI, 12)                                       // neck and head, turned and lifted
+  lathe([[2.26, .03, .03, -.055, .02], [2.2, .125, .135, -.055, .02], [2.1, .16, .17, -.05, .02], [1.98, .165, .175, -.04, 0], [1.86, .25, .21, -.02, -.02],
+    [1.68, .335, .25, -.01, -.03]], PI / 2 + .95, PI / 2 - .95 + 2 * PI)                                                // veil, open at the face
+  lathe([[1.72, .35, .26, 0, -.04, .03], [1.3, .41, .32, .04, -.05, .07], [.9, .45, .36, .06, -.05, .1], [.5, .41, .34, .04, -.04, .12], [.3, .37, .31, .02, -.03, .12]],
+    PI / 2 + 1.15, PI / 2 - 1.15 + 2 * PI)                                                                               // mantle falling behind
+  limb([-.29, 1.74, 0], [-.33, 1.42, .08], .075, .065); limb([-.33, 1.42, .08], [-.05, 1.57, .22], .065, .05)             // hand to her breast
+  limb([.29, 1.74, 0], [.37, 1.42, .04], .075, .065); limb([.37, 1.42, .04], [.3, 1.14, .17], .065, .05)                  // the other gathering the mantle
+  for (let i = 0; i < 12; i++) { const p = W(-.055 + cos(i * PI / 6) * .25, 2.36, .02 + sin(i * PI / 6) * .25); block(p[0], p[2], p[1], p[1] + .035, .018, .018, i, 5, 4, 0, 0) }
+}
+// Upright half disc of some thickness: the curved pediment that crowns the facade.
+function archCap(x, z, y, r, hd, angle, m, s, f, h, base) {
+  const c = cos(angle), sn = sin(angle), at = (u, v) => [x + u * c - v * sn, z + u * sn + v * c], n = 12
+  const rim = v => Array.from({ length: n + 1 }, (_, i) => { const t = i / n * PI, p = at(-cos(t) * r, v); return city.vertex(p[0], y + sin(t) * r, p[1], r - cos(t) * r, y + sin(t) * r - base, r * 2, m, s, f, h) })
+  const front = rim(hd), back = rim(-hd)
+  for (const [ring, v] of [[front, hd], [back, -hd]]) {
+    const p = at(0, v), mid = city.vertex(p[0], y, p[1], r, y - base, r * 2, m, s, f, h)
+    for (let i = 0; i < n; i++) city.triangle(mid, ring[i], ring[i + 1])
+  }
+  for (let i = 0; i < n; i++) city.quad(front[i], front[i + 1], back[i + 1], back[i])
+}
+function pyramid(x, z, y, hw, hd, angle, rise, m, s, f) {
+  const c = cos(angle), sn = sin(angle)
+  const p = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [x + u * c - v * sn, z + u * sn + v * c])
+  for (let i = 0; i < 4; i++) {
+    const q = p[(i + 1) % 4]
+    city.triangle(city.vertex(p[i][0], y, p[i][1], 0, 0, 0, m, s, f, 0), city.vertex(q[0], y, q[1], 0, 0, 0, m, s, f, 0), city.vertex(x, y + rise, z, 3, 0, 0, m, s, f, 0))
+  }
+}
+{
+  const S = D.bH, V = D.bV, Lv = D.bL
+  let v0 = 0, t8 = 0, t16 = 0
+  for (let i = 0; i < S.length;) {
+    const x0 = S[i++] / 8, z0 = S[i++] / 8, flags = S[i++], h = S[i++] / 10, pitch = S[i++] / 100, sd = S[i++] & 255
+    const levels = [0]; for (let k = S[i++]; k > 0; k--) levels.push(S[i++] / 100)
+    const rings = []; for (let k = S[i++]; k > 0; k--) rings.push(S[i++])
+    const nv = S[i++], nt = S[i++], type = flags & 7, big = flags & 16, f = (flags & 15) | (flags & 32 ? 16 : 0), hh = min(255, round(h * 5))
+    const X = k => x0 + V[(v0 + k) * 2] / 8, Z = k => z0 + V[(v0 + k) * 2 + 1] / 8
+    let base = 1e9, cx = 0, cz = 0, ringVerts = 0
+    for (const r of rings) ringVerts += r
+    for (let k = 0; k < ringVerts; k++) { base = min(base, ground(X(k), Z(k))); cx += X(k); cz += Z(k) }
+    cx /= ringVerts; cz /= ringVerts
+    const di = floor((cx - LX0) / DENSITY) + DW * floor((cz - LZ0) / DENSITY)
+    if (density[di] < 255) density[di]++
+    let start = 0
+    rings.forEach((r, ri) => {
+      const ring = new Float32Array(r * 2)
+      for (let k = 0; k < r; k++) {
+        const a = start + k, b = start + (k + 1) % r
+        ring[k * 2] = X(a); ring[k * 2 + 1] = Z(a)
+        wall(X(a), Z(a), X(b), Z(b), base - 1.5, base + h, base, 0, sd, f, hh)
+      }
+      if (ri === 0) footprints.push({ ring, type, top: base + h + 3 })
+      start += r
+    })
+    const first = city.count
+    for (let k = 0; k < nv; k++) {
+      const d = levels[Lv[v0 + k]]
+      city.vertex(X(k), base + h + pitch * d, Z(k), d, 0, 0, pitch > 0 ? 1 : 2, sd, f, hh)
+    }
+    const T = big ? D.bT2 : D.bT, t0 = big ? t16 : t8
+    for (let k = 0; k < nt; k++) city.triangle(first + T[t0 + k * 3], first + T[t0 + k * 3 + 1], first + T[t0 + k * 3 + 2])
+    // Chimneys on the tiled roofs of houses.
+    if (pitch > 0 && type < 3 && nt > 3) {
+      for (let c = 0; c < 1 + (sd & 1); c++) {
+        const k = floor(hash(sd * 131 + i + c * 977) * nt) * 3
+        let px = 0, pz = 0, py = 0
+        for (let e = 0; e < 3; e++) { const q = T[t0 + k + e]; px += X(q) / 3; pz += Z(q) / 3; py += (base + h + pitch * levels[Lv[v0 + q]]) / 3 }
+        block(px, pz, py - .4, py + 1.1 + hash(sd + c), .32, .32, hash(sd) * 3, 6, sd, f, 0)
+      }
+    }
+    if (big) t16 += nt * 3; else t8 += nt * 3
+    v0 += nv
+  }
+}
+// Bell towers stand on their mapped footprints.
+function tower(t) {
+  const y = ground(t.x, t.z), sd = floor(hash(round(t.x * 7 + t.z * 13)) * 255)
+  const hh = min(255, round(t.h * 5)), hw = max(t.w, 1.6), hd = max(t.d, 1.6)
+  if (!t.bell) { block(t.x, t.z, y - 1, y + t.h, hw, hd, t.a, 3, sd, 0, 255, 2); return }
+  block(t.x, t.z, y - 1, y + t.h, hw, hd, t.a, 3, sd, 0, hh, 2, y)
+  block(t.x, t.z, y + t.h, y + t.h + .5, hw + .35, hd + .35, t.a, 5, 1, 0, 0)
+  pyramid(t.x, t.z, y + t.h + .5, hw + .3, hd + .3, t.a, hw * (1.2 + 1.6 * hash(sd)), 1, sd, 0)
+}
+for (const t of head.towers) tower(t)
+
+// Collegiata di San Bartolomeo, modelled on photographs: a two-storey front in cream and terracotta pink with a
+// four-column portico, clocks and a curved pediment on the crown, and the old campanile with its steep spire
+// rising behind the north corner of the facade.
+const collegiata = head.churches.find(c => c.n.includes('Bartolomeo'))
+if (collegiata) {
+  const c = collegiata, ax = cos(c.a), az = sin(c.a)
+  const sign = hypot(c.x - ax * c.l, c.z - az * c.l) < hypot(c.x + ax * c.l, c.z + az * c.l) ? -1 : 1
+  const out = [ax * sign, az * sign], side = [-out[1], out[0]], turn = atan2(side[1], side[0])
+  const W = c.w + .5, F = [c.x + out[0] * c.l, c.z + out[1] * c.l], y = ground(F[0], F[1])
+  const at = (u, v) => [F[0] + side[0] * u + out[0] * v, F[1] + side[1] * u + out[1] * v]
+  const B = (u, v, y0, y1, hw, hd, m, s, h = 0, top = m, bottom = false) => block(...at(u, v), y + y0, y + y1, hw, hd, turn, m, s, 16, h, top, y, bottom)
+  B(0, .4, -1, 15, W, .7, 4, 0, 75, 5)                                   // the front itself
+  B(0, .5, 15, 15.7, W + .35, 1.05, 5, 6, 0, 5, true)                    // top cornice
+  B(0, 2.9, -.2, .25, 7.2, 3.1, 5, 0); B(0, 2.6, .25, .5, 6.6, 2.5, 5, 0)   // steps
+  for (const u of [-5.1, -1.9, 1.9, 5.1]) {                             // portico columns on plinths
+    const p = at(u, 4.3)
+    block(...p, y + .5, y + 1.1, .62, .62, turn, 5, 1, 16, 0)
+    cylinder(...p, y + 1.1, y + 6.7, .46, 5, 1, 16, 12, .4)
+    block(...p, y + 6.7, y + 7.1, .6, .6, turn, 5, 3, 16, 0)
+  }
+  B(0, 2.75, 7.1, 8.1, 6.1, 2.25, 5, 6, 0, 5, true)                      // entablature
+  gable(...at(0, 2.75), y + 8.1, 6.3, 2.4, turn, 2.5, 5, 6, 16, 0, 12, y)  // pediment
+  B(0, .5, 15.7, 18.3, 2.7, .6, 5, 6)                                    // crown: arms between the clocks
+  archCap(...at(0, .5), y + 18.3, 2.7, .6, turn, 5, 6, 16, 0, y)
+  for (const u of [-5.9, 5.9]) {
+    B(u, .5, 15.7, 18.0, 1.25, .55, 9, 0, round(16.85 * 5))
+    archCap(...at(u, .5), y + 18.0, 1.25, .55, turn, 5, 3, 16, 0, y)
+  }
+  for (const u of [-W, -3.4, 3.4, W]) { B(u, .5, 15.7, 16.5, .3, .3, 5, 3); pyramid(...at(u, .5), y + 16.5, .3, .3, turn, 1.2, 5, 3, 16) }
+  // campanile
+  const T = at(W - 2.2, -6.2), th = 23.5, hw = 3.05
+  block(...T, y - 1, y + th, hw, hw, turn, 3, 0, 16, round(th * 5), 5, y)
+  block(...T, y + th, y + th + .5, hw + .3, hw + .3, turn, 5, 1, 16, 0, 5, y, true)
+  pyramid(...T, y + th + .5, hw + .1, hw + .1, turn, 9.2, 12, 0, 16)
+  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const p = [T[0] + (side[0] * u + out[0] * v) * (hw - .25), T[1] + (side[1] * u + out[1] * v) * (hw - .25)]
+    block(...p, y + th + .5, y + th + 1.5, .32, .32, turn, 5, 1, 16, 0); pyramid(...p, y + th + 1.5, .32, .32, turn, 1.3, 12, 0, 16)
+  }
+  block(...T, y + th + 9.5, y + th + 11.4, .06, .06, turn, 5, 5, 0, 0); block(T[0], T[1], y + th + 10.6, y + th + 10.75, .45, .06, turn, 5, 5, 0, 0)
+}
+// Piazza Martiri: the Immacolata on her granite pedestal, in the flower bed at the crossing of the two main streets.
+const piazza = [2.5, 19.5]
+{
+  let best = 30
+  for (let i = 0, s = D.roads; i < s.length;) {
+    const n = s[i + 1]; let x = s[i + 2], z = s[i + 3], cx = x, cz = z, x1 = x, z1 = z
+    for (let k = 1; k < n; k++) { x1 += s[i + 2 + k * 2]; z1 += s[i + 3 + k * 2]; cx += x1; cz += z1 }
+    i += 2 + n * 2
+    if (n < 6 || hypot(x1 - x, z1 - z) > 8) continue
+    cx /= n * 4; cz /= n * 4
+    if (hypot(cx - 2.5, cz - 19.5) < best) { best = hypot(cx - 2.5, cz - 19.5); piazza[0] = cx; piazza[1] = cz }
+  }
+  const [x, z] = piazza, y = ground(x, z), face = atan2(.88, .47)       // she looks down Corso Roma
+  cylinder(x, z, y - .2, y + .35, 3.0, 5, 7, 0, 24)
+  pillar(x, z, y, face, [[.3, 1.55], [.62, 1.55], [.66, 1.5], [.66, 1.34], [.8, 1.34], [.9, 1.27], [.95, 1.2], [.95, 1.18], [2.55, 1.15],
+    [2.6, 1.2], [2.68, 1.3], [2.74, 1.4], [2.86, 1.42], [2.9, 1.38], [2.9, 1.2], [3.08, 1.18], [3.08, 1.04], [3.26, 1.02], [3.26, .9], [3.44, .88],
+    [3.44, .8], [3.5, .78], [3.5, .84], [3.7, .86], [3.95, .8], [4.3, .62], [4.7, .56], [5.0, .6], [5.15, .68], [5.2, .78], [5.32, .8], [5.36, .76]], 13, 0, 16, 3.25)
+  for (let k = 0; k < 4; k++) {
+    const nx = cos(face + k * PI / 2), nz = sin(face + k * PI / 2)
+    for (const s of [-1, 1]) {
+      scroll(x - nz * s * .5, y + 3.93, z + nx * s * .5, nx, nz, .3, .5, .9, s, 16)
+      scroll(x - nz * s * .33, y + 4.82, z + nx * s * .33, nx, nz, .17, .4, .68, -s, 16)
+    }
+  }
+  figure(x, z, y + 5.36, face)
+}
+// Station: platform canopies beside the main line and the masts of the overhead line.
+const railwayLine = polylines(D.train, 4)[0].p
+{
+  let best = 1e9, k = 0
+  for (let i = 0; i + 3 < railwayLine.length; i += 2) { const e = hypot(railwayLine[i] - head.station[0], railwayLine[i + 1] - head.station[1]); if (e < best) { best = e; k = i } }
+  const dx = railwayLine[k + 2] - railwayLine[k], dz = railwayLine[k + 3] - railwayLine[k + 1], len = hypot(dx, dz), ux = dx / len, uz = dz / len, turn = atan2(uz, ux)
+  const sx = railwayLine[k], sz = railwayLine[k + 1], west = (head.station[0] - sx) * -uz + (head.station[1] - sz) * ux > 0 ? 1 : -1
+  for (const [off, half] of [[west * 5.2, 34], [-west * 6.4, 42]]) {
+    const cx = sx - uz * off, cz = sz + ux * off, y = ground(cx, cz)
+    block(cx, cz, y + 3.9, y + 4.2, half, 2.3, turn, 5, 5, 0, 0, 5, y, true)
+    block(cx, cz, y, y + .32, half + 4, 2.6, turn, 5, 1, 0, 0)
+    for (let t = -half + 3; t < half; t += 7.5) block(cx + ux * t, cz + uz * t, y, y + 3.9, .11, .11, turn, 5, 5, 0, 0)
+  }
+  let carry = 20
+  for (let i = 0; i + 3 < railwayLine.length; i += 2) {
+    const ex = railwayLine[i + 2] - railwayLine[i], ez = railwayLine[i + 3] - railwayLine[i + 1], l = hypot(ex, ez)
+    for (; carry < l; carry += 55) {
+      const px = railwayLine[i] + ex / l * carry, pz = railwayLine[i + 1] + ez / l * carry, mx = px + ez / l * 3.1, mz = pz - ex / l * 3.1, y = ground(mx, mz), t = atan2(ez, ex)
+      block(mx, mz, y, y + 7.2, .13, .13, t, 5, 5, 0, 0)
+      block((mx + px) / 2, (mz + pz) / 2, y + 6.3, y + 6.42, .07, 1.7, t, 5, 5, 0, 0, 5, y, true)
+    }
+    carry -= l
+  }
+}
+
+// ---------------------------------------------------------------- ground paint
+const roads = polylines(D.roads, 4), rails = polylines(D.rail, 4), streams = polylines(D.water, 4), areas = polylines(D.polys, 4)
+const landColor = ['', '#34492c', '', '#7f9159', '#748a52', '#6f7a45', '#8d9075', '#8f8d88', '#9aa08a', '#8b8579', '#668750', '#5f9054', '#a39a85', '#5f703c', '#3f5f63', '#55b3c9', '', '#b6ad9c']
+const fieldColor = ['#a8a268', '#8c9658', '#75894e', '#9a8a62', '#b0a874', '#82905a', '#949c62']
+const roadWidth = [9, 7.5, 6, 3.6, 5.5, 1.9, 2.6], roadColor = ['#4b4b4e', '#4d4d50', '#525255', '#5e5d5c', '#b5aa98', '#b0a68e', '#9a8b6a']
+// Surveyed land cover inside the comune. A polygon is its outer ring followed by its holes (class + 100).
+const cover = D.cover ? polylines(D.cover, 4) : []
+const coverColor = { 20: '#4c4c4f', 21: '#9a8b6a', 22: '#5a5a5c', 23: '#b3a999', 24: '#9a8b6a', 25: '#a19e96', 26: '#999786', 27: '#85906b', 28: '#708a56',
+  30: '#7f9159', 31: '#6f7a45', 32: '#34492c', 33: '#7c8453', 34: '#7d776c', 35: '#8a8778', 36: '#708a56', 37: '#a5a199', 38: '#5f9054', 39: '#9c5a45',
+  40: '#55b3c9', 41: '#9aa08a', 42: '#97957f' }
+const coverClass = { 42: 0, 29: 2, 30: 3, 31: 5, 33: 3, 32: 1, 26: 6, 27: 6, 28: 10, 36: 4 }
+function eachCover(x0, z0, x1, z1, draw) {
+  for (let i = 0; i < cover.length;) {
+    let j = i + 1
+    while (j < cover.length && cover[j].c >= 100) j++
+    const p = cover[i].p
+    let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9
+    for (let q = 0; q < p.length; q += 2) { ax = min(ax, p[q]); bx = max(bx, p[q]); az = min(az, p[q + 1]); bz = max(bz, p[q + 1]) }
+    if (bx > x0 && ax < x1 && bz > z0 && az < z1) draw(cover[i].c, i, g => {
+      g.beginPath()
+      for (let r = i; r < j; r++) { const q = cover[r].p; g.moveTo(q[0], q[1]); for (let k = 2; k < q.length; k += 2) g.lineTo(q[k], q[k + 1]); g.closePath() }
+    })
+    i = j
+  }
+}
+function trace(g, p, close) {
+  g.beginPath(); g.moveTo(p[0], p[1])
+  for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1])
+  if (close) g.closePath()
+}
+function paint(width, height, x0, z0, x1, z1, level) {
+  const detailed = level > 0
+  const c = document.createElement('canvas'); c.width = width; c.height = height
+  const g = c.getContext('2d'), sx = width / (x1 - x0), sz = height / (z1 - z0)
+  g.fillStyle = '#868d62'; g.fillRect(0, 0, width, height)
+  g.setTransform(sx, 0, 0, sz, -x0 * sx, -z0 * sz)
+  g.lineCap = g.lineJoin = 'round'
+  const inside = p => { for (let i = 0; i < p.length; i += 2) if (p[i] > x0 - 30 && p[i] < x1 + 30 && p[i + 1] > z0 - 30 && p[i + 1] < z1 + 30) return true; return false }
+  areas.forEach(({ c: k, p }, i) => {
+    if (!inside(p)) return
+    g.fillStyle = k === 2 ? fieldColor[floor(hash(i * 7 + 3) * fieldColor.length)] : landColor[k]
+    trace(g, p, true); g.fill()
+    if (k === 11) { g.strokeStyle = '#dfe8d8'; g.lineWidth = .5; g.stroke() }
+  })
+  for (const pass of [0, 1]) for (const { c: k, p } of streams) {
+    if (!inside(p)) continue
+    g.strokeStyle = pass ? '#48625f' : '#7f8b68'; g.lineWidth = [pass ? 13 : 24, pass ? 3 : 6, pass ? 1.4 : 3][k]
+    trace(g, p); g.stroke()
+  }
+  g.strokeStyle = '#2a2a2640'; g.lineWidth = 5
+  for (const { ring } of footprints) if (inside(ring)) { trace(g, ring, true); g.stroke() }
+  for (const pass of [0, 1]) for (const k of [6, 5, 3, 4, 2, 1, 0]) {
+    if (!pass && (k > 4 || k === 3)) continue
+    g.strokeStyle = pass ? (level === 2 && k < 5 ? cobbles : roadColor[k]) : '#a7a39a'; g.lineWidth = roadWidth[k] + (pass ? 0 : 3)
+    for (const { c, p } of roads) if (c === k && inside(p)) { trace(g, p); g.stroke() }
+  }
+  if (cover.length) {
+    eachCover(x0, z0, x1, z1, (k, i, shape) => {
+      shape(g)
+      g.fillStyle = k === 29 ? fieldColor[floor(hash(i * 7 + 3) * fieldColor.length)] : level === 2 && (k === 20 || k === 23) ? cobbles : coverColor[k]
+      g.fill('evenodd')
+      if (k === 20 || k === 22 || k === 23) { g.strokeStyle = '#8f8c84'; g.lineWidth = level ? .35 : .9; g.stroke() }
+    })
+    if (head.memorial) {
+      // porphyry setts of the station forecourt
+      const [mx, mz] = head.memorial
+      g.save(); g.beginPath(); g.arc(mx, mz, 46, 0, 7); g.clip()
+      eachCover(mx - 46, mz - 46, mx + 46, mz + 46, (k, i, shape) => { if (k === 20 || k === 22 || k === 23 || k === 25 || k === 37) { shape(g); g.fillStyle = '#84695f'; g.fill('evenodd') } })
+      g.restore()
+    }
+    g.strokeStyle = '#2a2a2630'; g.lineWidth = 4
+    for (const { ring } of footprints) if (inside(ring)) { trace(g, ring, true); g.stroke() }
+    for (const { c: k, p } of streams) if (k && inside(p)) { g.strokeStyle = '#48625f'; g.lineWidth = k === 1 ? 3 : 1.4; trace(g, p); g.stroke() }
+    for (const { c: k, p } of roads) if (k >= 5 && inside(p)) { g.strokeStyle = roadColor[k]; g.lineWidth = roadWidth[k]; trace(g, p); g.stroke() }
+  }
+  if (level === 1) {
+    g.strokeStyle = '#e8e4d8'; g.lineWidth = .16; g.setLineDash([3, 4.5])
+    for (const { c, p } of roads) if (c < 2 && inside(p)) { trace(g, p); g.stroke() }
+    g.setLineDash([])
+  }
+  for (const { c: k, p } of rails) {
+    if (!inside(p)) continue
+    g.strokeStyle = k === 2 ? '#7a7362' : '#62584e'; g.lineWidth = k ? 3 : 3.6; trace(g, p); g.stroke()
+    if (k < 2 && detailed) {
+      g.strokeStyle = '#4a4038'; g.lineWidth = 2.5; g.setLineDash([.25, .45]); g.lineCap = 'butt'; trace(g, p); g.stroke(); g.setLineDash([]); g.lineCap = 'round'
+      g.strokeStyle = '#b9b5ad'; g.lineWidth = 1.7; trace(g, p); g.stroke()
+      g.strokeStyle = '#5a5047'; g.lineWidth = 1.25; trace(g, p); g.stroke()
+    }
+  }
+  if (!cover.length) { g.fillStyle = level === 2 ? cobbles : '#a79f93'; g.beginPath(); g.arc(0, 0, 15, 0, 7); g.arc(piazza[0], piazza[1], 9, 0, 7); g.fill() }
+  g.fillStyle = '#6f6a62'
+  for (const { ring } of footprints) if (inside(ring)) { trace(g, ring, true); g.fill() }
+  return c
+}
+// Porphyry setts for the streets of the old centre, 40 px to the metre.
+const cobbles = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128
+  const g = c.getContext('2d')
+  g.fillStyle = '#6f6862'; g.fillRect(0, 0, 128, 128)
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) {
+    const v = random(), w = random()
+    g.fillStyle = `rgb(${120 + v * 50 + w * 18},${108 + v * 44},${102 + v * 40})`
+    g.fillRect(i * 4 + (j & 1) * 2 + .4, j * 4 + .4, 3.3, 3.3)
+  }
+  const p = document.createElement('canvas').getContext('2d').createPattern(c, 'repeat')
+  p.setTransform(new DOMMatrix().scale(1 / 40))
+  return p
+})()
+const groundCanvas = paint(3440, 4096, LX0, LZ0, LX1, LZ1, 0)
+const CENTRE = [-520, -560, 680, 640]
+const centreCanvas = paint(2048, 2048, ...CENTRE, 1)
+const PIAZZA = [-75, -55, 75, 95]
+const piazzaCanvas = paint(2048, 2048, ...PIAZZA, 2)
+
+// Land classes at 3 m for scattering trees: forest 1, garden-like 6 and 10, blocked 25.
+const CW = 1720, CH = 2048
+const classData = (() => {
+  const c = document.createElement('canvas'); c.width = CW; c.height = CH
+  const g = c.getContext('2d', { willReadFrequently: true })
+  g.fillStyle = '#000'; g.fillRect(0, 0, CW, CH)
+  g.setTransform(CW / (LX1 - LX0), 0, 0, CH / (LZ1 - LZ0), -LX0 * CW / (LX1 - LX0), -LZ0 * CH / (LZ1 - LZ0))
+  g.lineCap = g.lineJoin = 'round'
+  for (const { c: k, p } of areas) { g.fillStyle = `rgb(${k * 10},0,0)`; trace(g, p, true); g.fill() }
+  eachCover(LX0, LZ0, LX1, LZ1, (k, i, shape) => { shape(g); g.fillStyle = `rgb(${(coverClass[k] ?? 25) * 10},0,0)`; g.fill('evenodd') })
+  g.strokeStyle = g.fillStyle = 'rgb(250,0,0)'
+  for (const { c: k, p } of roads) { g.lineWidth = roadWidth[k] + 4; trace(g, p); g.stroke() }
+  for (const { c: k, p } of rails) { g.lineWidth = 9; trace(g, p); g.stroke() }
+  for (const { c: k, p } of streams) { g.lineWidth = k ? 4 : 16; trace(g, p); g.stroke() }
+  g.lineWidth = 5
+  for (const { ring } of footprints) { trace(g, ring, true); g.fill(); g.stroke() }
+  return g.getImageData(0, 0, CW, CH).data
+})()
+function landClass(x, z) {
+  const px = floor((x - LX0) / (LX1 - LX0) * CW), pz = floor((z - LZ0) / (LZ1 - LZ0) * CH)
+  if (px < 0 || pz < 0 || px >= CW || pz >= CH) return 25
+  const v = classData[(pz * CW + px) * 4]
+  return v % 10 ? 25 : v / 10
+}
+function built(x, z) {
+  const k = floor((x - LX0) / DENSITY), j = floor((z - LZ0) / DENSITY)
+  let n = 0
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    if (k + a >= 0 && k + a < DW && j + b >= 0 && j + b < DH) n += density[(j + b) * DW + k + a]
+  }
+  return n
+}
+
+// ---------------------------------------------------------------- trees
+// The Agogna runs in a channel about three metres below the streets: sloping, overgrown banks in the open and
+// stone walls where houses crowd the water. The centre line is smoothed and sampled every five metres.
+const RIVER = 6.5
+const river = (() => {
+  let p = Array.from(streams.filter(s => s.c === 0).sort((a, b) => b.p.length - a.p.length)[0].p)
+  for (let pass = 0; pass < 2; pass++) {
+    const q = [p[0], p[1]]
+    for (let i = 0; i + 3 < p.length; i += 2) q.push(.75 * p[i] + .25 * p[i + 2], .75 * p[i + 1] + .25 * p[i + 3], .25 * p[i] + .75 * p[i + 2], .25 * p[i + 1] + .75 * p[i + 3])
+    q.push(p[p.length - 2], p[p.length - 1]); p = q
+  }
+  const line = path(new Float32Array(p)), n = floor(line.length / 5) + 1, q = {}
+  const A = () => new Float32Array(n), x = A(), z = A(), tx = A(), tz = A(), wl = A(), top = A()
+  let left = A(), right = A(), low = A()
+  const blur = (a, r) => a.map((_, i) => { let s = 0, c = 0; for (let k = max(0, i - r); k <= min(n - 1, i + r); k++) { s += a[k]; c++ } return s / c })
+  for (let i = 0; i < n; i++) {
+    along(line, i * 5, q); x[i] = q.x; z[i] = q.z; tx[i] = q.dx; tz[i] = q.dz
+    left[i] = built(q.x - q.dz * 13, q.z + q.dx * 13) >= 5 ? 7.4 : 11.5
+    right[i] = built(q.x + q.dz * 13, q.z - q.dx * 13) >= 5 ? 7.4 : 11.5
+    low[i] = min(ground(q.x, q.z), ground(q.x - q.dz * 11, q.z + q.dx * 11), ground(q.x + q.dz * 11, q.z - q.dx * 11))
+  }
+  left = blur(blur(left, 3), 3); right = blur(blur(right, 3), 3); low = blur(low, 24)
+  for (let i = 0; i < n; i++) {
+    wl[i] = low[i] - .25 - 2.9 * smooth(0, 40, min(i, n - 1 - i))
+    if (i) wl[i] = min(wl[i], wl[i - 1])
+    top[i] = max(left[i], right[i])
+  }
+  const cells = new Map(), key = (px, pz) => floor(px / 12) + 8192 * floor(pz / 12)
+  for (let i = 0; i < n; i++) { const k = key(x[i], z[i]); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i) }
+  // Nearest sample to a point within the corridor, with the signed distance from the centre line.
+  function at(px, pz) {
+    let best = null, bd = 3.6
+    for (let a = -24; a <= 24; a += 12) for (let b = -24; b <= 24; b += 12) for (const i of cells.get(key(px + a, pz + b)) || []) {
+      const dx = px - x[i], dz = pz - z[i], al = abs(dx * tx[i] + dz * tz[i]), ac = dx * -tz[i] + dz * tx[i]
+      if (al < bd && abs(ac) < 17) { bd = al; best = { i, across: ac } }
+    }
+    return best
+  }
+  // Height of the channel surface under a point, or null outside the banks.
+  function y(px, pz) {
+    const h = at(px, pz)
+    if (!h) return null
+    const a = abs(h.across), b = h.across > 0 ? left[h.i] : right[h.i]
+    if (a >= b) return null
+    return a <= RIVER ? wl[h.i] : mix(wl[h.i] + .12, ground(px, pz), (a - RIVER) / (b - RIVER))
+  }
+  return { line, n, x, z, tx, tz, wl, left, right, top, at, y }
+})()
+// Roads and railways that cross the water get a stone bridge.
+const bridges = []
+for (const [list, rail] of [[roads, false], [rails, true]]) for (const { c, p } of list) {
+  if (rail ? c > 1 : c > 5) continue
+  let skip = 0
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = hypot(dx, dz) || 1
+    for (let s = 0; s < l; s += 3) {
+      if (skip > 0) { skip -= 3; continue }
+      const px = p[i] + dx / l * s, pz = p[i + 1] + dz / l * s, hit = river.at(px, pz)
+      if (!hit || abs(hit.across) > 2.5) continue
+      const k = hit.i, sine = abs(dx / l * -river.tz[k] + dz / l * river.tx[k])
+      if (bridges.some(b => hypot(b.x - px, b.z - pz) < 9)) { skip = 60; continue }
+      bridges.push({ x: px, z: pz, rx: dx / l, rz: dz / l, i: k, half: min(46, (river.top[k] + 3.8) / max(.42, sine)), wide: rail ? 3.4 : roadWidth[c] / 2 + 1.4 })
+      skip = 60
+    }
+  }
+}
+const riverMesh = (() => {
+  const v = []
+  const put = (p, y, t, ac, al, zone, k) => v.push(p[0], y, p[1], t[0], t[1], t[2], ac, al, zone, k)
+  const quad = (a, b, c, d) => { for (const q of [a, b, c, a, c, d]) put(...q) }
+  let prev
+  for (let i = 0; i < river.n; i++) {
+    const { x, z, tx, tz, wl, left, right, top } = river, nx = -tz[i], nz = tx[i], d = i * 5, row = []
+    for (const side of [1, -1]) {
+      const b = side > 0 ? left[i] : right[i], steep = clamp((11.5 - b) / 4.1, 0, 1), t = [tx[i], tz[i], steep]
+      const P = a => [x[i] + nx * a * side, z[i] + nz * a * side], outer = P(top[i] + 3.6), edge = P(b), toe = P(RIVER + (steep > .5 ? .1 : 0))
+      row.push([outer, ground(...outer) + .05, t, side * (top[i] + 3.6), d, 0, 1], [edge, ground(...edge) + .05, t, side * b, d, 0, 1],
+        [edge, ground(...edge) + .05, t, side * b, d, 1, 1], [toe, wl[i] + .12, t, side * RIVER, d, 1, 0], [P(RIVER + .4), wl[i], t, side * RIVER, d, 2, 0])
+    }
+    if (prev) {
+      for (const o of [0, 5]) { quad(prev[o], prev[o + 1], row[o + 1], row[o]); quad(prev[o + 2], prev[o + 3], row[o + 3], row[o + 2]) }
+      quad(prev[4], prev[9], row[9], row[4])
+    }
+    prev = row
+  }
+  for (const b of bridges) {
+    const { x, z, rx, rz, half: L, wide: W, i } = b, wl = river.wl[i], P = (s, o) => [x + rx * s - rz * o, z + rz * s + rx * o]
+    const yA = ground(...P(-L, 0)) + .1, yB = ground(...P(L, 0)) + .1, Y = s => mix(yA, yB, (s + L) / (2 * L)), t = [L - 2.2, Y(0) - .75 - wl, 0]
+    b.y = Y(0)
+    quad([P(-L, -W), yA, t, 0, 0, 0, 1], [P(L, -W), yB, t, 0, 0, 0, 1], [P(L, W), yB, t, 0, 0, 0, 1], [P(-L, W), yA, t, 0, 0, 0, 1])
+    quad([P(-L, -W), yA - .75, t, 0, 0, 4, 0], [P(L, -W), yB - .75, t, 0, 0, 4, 0], [P(L, W), yB - .75, t, 0, 0, 4, 0], [P(-L, W), yA - .75, t, 0, 0, 4, 0])
+    for (const o of [-W, W]) {
+      quad([P(-L, o), yA, t, -L, yA - wl, 6, 1], [P(L, o), yB, t, L, yB - wl, 6, 1], [P(L, o), wl - .4, t, L, -.4, 6, 1], [P(-L, o), wl - .4, t, -L, -.4, 6, 1])
+      const inner = o - Math.sign(o) * .32
+      for (const [a, c, ya, yc] of [[o, o, 0, .95], [inner, inner, 0, .95], [o, inner, .95, .95]]) {
+        quad([P(-L, a), yA + ya, t, 0, 0, 4, 1], [P(L, a), yB + ya, t, 0, 0, 4, 1], [P(L, c), yB + yc, t, 0, 0, 4, 1], [P(-L, c), yA + yc, t, 0, 0, 4, 1])
+      }
+    }
+  }
+  const vao = gl.createVertexArray()
+  gl.bindVertexArray(vao)
+  buffer(new Float32Array(v))
+  attribute(0, 3, gl.FLOAT, 40, 0); attribute(1, 3, gl.FLOAT, 40, 12); attribute(2, 2, gl.FLOAT, 40, 24); attribute(3, 2, gl.FLOAT, 40, 32)
+  gl.bindVertexArray(null)
+  return { vao, count: v.length / 10 }
+})()
+// The terrain is cut away wherever this mask is set.
+const waterCanvas = document.createElement('canvas'); waterCanvas.width = 1720; waterCanvas.height = 2048
+{
+  const g = waterCanvas.getContext('2d')
+  g.fillStyle = '#000'; g.fillRect(0, 0, 1720, 2048)
+  g.setTransform(1720 / (LX1 - LX0), 0, 0, 2048 / (LZ1 - LZ0), -LX0 * 1720 / (LX1 - LX0), -LZ0 * 2048 / (LZ1 - LZ0))
+  g.lineCap = 'round'; g.strokeStyle = '#00f'
+  for (let i = 0; i + 1 < river.n; i++) {
+    g.lineWidth = 2 * (river.top[i] + 1.8)
+    g.beginPath(); g.moveTo(river.x[i], river.z[i]); g.lineTo(river.x[i + 1], river.z[i + 1]); g.stroke()
+  }
+}
+// Hotel Ramoverde, by the bridge: the letters HOTEL in neon on a frame at the river end of its roof.
+const hotel = head.hotel
+let neon = null, hotelBridge = bridges[0]
+if (hotel) {
+  const ax = cos(hotel.a), az = sin(hotel.a), near = river.at(hotel.x, hotel.z) || { i: 0 }
+  let best = 1e9, k = near.i
+  for (let i = 0; i < river.n; i++) { const e = hypot(river.x[i] - hotel.x, river.z[i] - hotel.z); if (e < best) { best = e; k = i } }
+  const toward = (river.x[k] - hotel.x) * ax + (river.z[k] - hotel.z) * az > 0 ? 1 : -1
+  let nx = ax * toward, nz = az * toward, out = hotel.l - 2.6
+  if (head.gil) {
+    // the letters face Piazza Matteotti, as in the owner's photograph taken beside the ex GIL
+    nx = -az; nz = ax; out = hotel.w - .8
+    if ((head.gil.x - hotel.x) * nx + (head.gil.z - hotel.z) * nz < 0) { nx = -nx; nz = -nz }
+  }
+  const x = hotel.x + nx * out, z = hotel.z + nz * out, y = ground(hotel.x, hotel.z) + hotel.h, turn = atan2(nx, -nz)
+  neon = { x, z, y: y + 2.1, nx, nz, w: 7.6, h: 1.8 }
+  for (const o of [-3.9, 0, 3.9]) block(x + nz * o - nx * .12, z - nx * o - nz * .12, y - .3, y + 4.2, .05, .05, turn, 5, 5, 0, 0)
+  for (const h of [1.95, 4.05]) block(x - nx * .12, z - nz * .12, y + h, y + h + .08, 3.95, .04, turn, 5, 5, 0, 0)
+  for (const b of bridges) if (hypot(b.x - hotel.x, b.z - hotel.z) < hypot(hotelBridge.x - hotel.x, hotelBridge.z - hotel.z)) hotelBridge = b
+}
+// Station house: the raised centre of its front with the clock and the name, and the war memorial in the forecourt.
+const stationHouse = head.stationHouse
+if (stationHouse) {
+  const s = stationHouse
+  let nx = -sin(s.a), nz = cos(s.a)
+  if ((head.station[0] - s.x) * nx + (head.station[1] - s.z) * nz > 0) { nx = -nx; nz = -nz }      // the front faces away from the tracks
+  const y = ground(s.x, s.z), fx = s.x + nx * (s.w + .05), fz = s.z + nz * (s.w + .05)
+  s.nx = nx; s.nz = nz
+  block(fx, fz, y + s.h - .3, y + s.h + 1.6, 3.7, .45, s.a, 5, 6, 0, 0, 5, y)
+  block(fx + nx * .12, fz + nz * .12, y + s.h + .05, y + s.h + 1.6, .82, .5, s.a, 9, 0, 16, round((s.h + .82) * 5), 5, y)
+  head.signs.push([fx + nx * .5, fz + nz * .5, nx, nz, 3.6, 'Stazione', 8, s.h - 1.25])
+}
+if (head.memorial) {
+  const [x, z, r] = head.memorial, y = ground(x, z), s = stationHouse, face = s ? atan2(s.nz, s.nx) : 0
+  cylinder(x, z, y - .2, y + .3, r - .4, 5, 7, 0, 28)
+  pillar(x, z, y, face, [[.25, 3.0], [.5, 3.0], [.5, 2.5], [.75, 2.5], [.75, 2.0], [1.0, 2.0], [1.0, 1.45], [2.9, 1.4], [2.95, 1.55], [3.15, 1.55], [3.15, 1.05],
+    [3.6, 1.0], [3.6, .78], [10.6, .5], [10.6, .58], [10.85, .58], [10.85, .4], [11.4, .02]], 5, 1, 16, 4)
+    block(x + cos(face) * 1.46, z + sin(face) * 1.46, y + 1.5, y + 2.5, .04, .9, face, 5, 4, 16, 0)
+}
+// Oratorio: the cream front on Viale Dante with its pointed portal, the round drum under a tiled cone, and the bell tower
+// at the south corner. Footprint and nave height are surveyed; the tower height is measured off the owner's photographs.
+if (head.oratorio) {
+  const o = head.oratorio, [ax, az, bx, bz] = o.p, W = hypot(bx - ax, bz - az), ux = (bx - ax) / W, uz = (bz - az) / W
+  let nx = uz, nz = -ux
+  if (nx < 0) { nx = -nx; nz = -nz }
+  const mx = (ax + bx) / 2, mz = (az + bz) / 2, y = ground(mx, mz), ang = atan2(uz, ux), H = o.h, at = (u, d) => [mx + ux * u + nx * d, mz + uz * u + nz * d]
+  block(...at(0, .3), y - .5, y + H * .84, W / 2 + .15, .5, ang, 5, 12, 0, 0)
+  block(...at(0, .25), y + H * .84, y + H + .5, W * .37, .45, ang, 5, 12, 0, 0)
+  for (const u of [-1, 1]) block(...at(u * (W / 2 - .75), 1.0), y - .5, y + H * .4, .8, .75, ang, 5, 12, 0, 0)
+  gable(...at(0, 1.3), y - .2, 3.0, .95, ang, H * .7, 5, 12, 0, 0)
+  gable(...at(0, 2.27), y - .2, 1.9, .04, ang, H * .42, 5, 1, 0, 0)
+  block(...at(0, 2.3), y, y + 3.1, .95, .06, ang, 5, 4, 0, 0)
+  const [dx, dz] = at(0, -.4), R = W * .3, top = y + H + 1.3
+  cylinder(dx, dz, y + H * .5, top, R, 5, 12, 0, 20)
+  cylinder(dx, dz, top, top + .3, R + .3, 5, 1, 0, 20)
+  cylinder(dx, dz, top + .3, top + 3.3, R + .3, 12, 3, 0, 20, .25)
+  cylinder(dx, dz, top + 3.3, top + 3.9, .25, 5, 1, 0, 8)
+  for (let k = -2; k <= 2; k++) {
+    const t = atan2(nz, nx) + k * .5
+    block(dx + cos(t) * (R - .02), dz + sin(t) * (R - .02), y + H * .64, y + H + .5, .07, .36, t, 5, 5, 0, 0)
+  }
+  const [tx, tz, tw] = o.tower, th = 20.5
+  block(tx, tz, y - 1, y + th, tw, tw, ang, 5, 12, 0, 0)
+  for (let k = 0; k < 4; k++) {
+    const t = ang + k * PI / 2, px = tx + cos(t) * (tw - .02), pz = tz + sin(t) * (tw - .02)
+    block(px, pz, y + th - 4.6, y + th - 2.3, .06, .8, t, 5, 5, 0, 0)
+    archCap(px, pz, y + th - 2.3, .8, .06, t + PI / 2, 5, 5, 0, 0, y)
+  }
+  block(tx, tz, y + th, y + th + .45, tw + .35, tw + .35, ang, 5, 12, 0, 0)
+  pyramid(tx, tz, y + th + .45, tw + .1, tw + .1, ang, 4.6, 5, 12, 0)
+  block(tx, tz, y + th + 5, y + th + 6.1, .05, .05, ang, 5, 5, 0, 0); block(tx, tz, y + th + 5.7, y + th + 5.8, .32, .05, ang, 5, 5, 0, 0)
+}
+// Palazzo ex GIL: the round stair tower with its strip of glass blocks, rising above the flat roof.
+if (head.gil) {
+  const g = head.gil, y = ground(g.x, g.z), face = 0
+  cylinder(g.x, g.z, y - .5, y + g.h + 2.6, g.r, 5, 10, 0, 28)
+  cylinder(g.x, g.z, y - .5, y + .7, g.r + .06, 5, 2, 0, 28)
+  cylinder(g.x, g.z, y + g.h + 2.6, y + g.h + 2.85, g.r + .35, 5, 1, 0, 28)
+  block(g.x + cos(face) * (g.r - .2), g.z + sin(face) * (g.r - .2), y + 2.25, y + g.h + 1.55, .3, 1.55, face, 5, 2, 0, 0)
+  block(g.x + cos(face) * (g.r - .1), g.z + sin(face) * (g.r - .1), y + 2.4, y + g.h + 1.4, .3, 1.35, face, 5, 11, 0, 0)
+}
+// Four places to meet friends. Each gets its shopfront, tables or barrels on the pavement, a string of bulbs and a crowd.
+const venues = head.venues || [], people = [], bulbs = []
+{
+  const within = (ring, x, z) => { let c = false; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) if ((ring[i + 1] > z) !== (ring[j + 1] > z) && x < (ring[j] - ring[i]) * (z - ring[i + 1]) / (ring[j + 1] - ring[i + 1]) + ring[i]) c = !c; return c }
+  const look = { jacovino: [19, 16, 17, 16], martini: [15, 15, 15, 19], durty: [14, 20, 17, 14], alibaba: [15, 15, 17, 20], brews: [15, 17, 17, 15] }   // front, door, table, awning
+  const cloth = [[.55, .1, .1], [.1, .2, .45], [.85, .82, .75], [.08, .08, .09], [.2, .4, .25], [.75, .55, .15], [.5, .5, .55], [.6, .25, .4], [.15, .35, .5], [.8, .4, .2]]
+  const skins = [[.78, .6, .48], [.7, .5, .38], [.55, .38, .27], [.85, .68, .56], [.4, .27, .2]], hairs = [[.08, .06, .05], [.25, .15, .08], [.5, .38, .2], [.6, .6, .6], [.35, .1, .06]]
+  let seed = 1
+  const rnd = () => hash(seed++ * 7919)
+  for (const v of venues) {
+    const { x, z, nx, nz, k } = v, rx = -nz, rz = nx, y = ground(x, z), turn = atan2(nz, nx), [front, door, wood, shade] = look[k]
+    const at = (out, side) => [x + nx * out + rx * side, z + nz * out + rz * side]
+    const free = (px, pz) => !footprints.some(f => hypot(f.ring[0] - px, f.ring[1] - pz) < 90 && within(f.ring, px, pz))
+    v.y = y; v.turn = turn; v.room = 12
+    for (let d = 1; d < 12; d += .5) if (!free(...at(d, 0))) { v.room = d; break }
+    // shopfront: a painted surround with lit windows either side of the door, and an awning over the pavement
+    block(...at(.05, 0), y, y + 3.05, .05, 3.5, turn, 5, front, 0, 0)
+    for (const sd of [-2.05, 2.05]) block(...at(.09, sd), y + .75, y + 2.5, .05, 1.1, turn, 5, 18, 0, 0)
+    block(...at(.09, 0), y + .02, y + 2.35, .05, .55, turn, 5, door, 0, 0)
+    block(...at(.1, 0), y + 1.1, y + 2.2, .05, .38, turn, 5, 18, 0, 0)
+    if (k !== 'alibaba') block(...at(1.0, 0), y + 2.78, y + 2.86, .95, 3.5, turn, 5, shade, 0, 0)
+    for (const sd of [-3.3, 3.3]) { block(...at(.45, sd), y, y + .55, .22, .22, turn, 5, 17, 0, 0); block(...at(.45, sd), y + .55, y + 1.15, .3, .3, turn, 5, 21, 0, 0) }
+    // tables or barrels on the pavement, each with people round it
+    const spots = []
+    for (let i = 0; i < 7; i++) {
+      const out = 1.7 + (i % 2) * 2.0 + rnd() * .5, side = (i - 3) * 2.3 + rnd() * .8 - .4, [px, pz] = at(out, side)
+      if (!free(px, pz)) continue
+      const barrel = k === 'durty' || k === 'jacovino' || k === 'brews' ? i % 3 !== 1 : k === 'alibaba'
+      if (barrel) {
+        if (k === 'alibaba') { cylinder(px, pz, y, y + 1.02, .05, 5, 5, 0, 6); cylinder(px, pz, y + 1.02, y + 1.06, .34, 5, 15, 0, 14) }
+        else { cylinder(px, pz, y, y + .5, .27, 5, 17, 0, 12, .34); cylinder(px, pz, y + .5, y + 1.0, .34, 5, 17, 0, 12, .27); cylinder(px, pz, y + 1.0, y + 1.03, .36, 5, 17, 0, 12) }
+      } else {
+        cylinder(px, pz, y, y + .72, .04, 5, 5, 0, 6); cylinder(px, pz, y + .72, y + .75, .38, 5, k === 'martini' ? 15 : wood, 0, 14)
+      }
+      spots.push([px, pz, barrel ? 1.03 : .75, !barrel])
+      const n = 3 + floor(rnd() * 3)
+      for (let j = 0; j < n; j++) {
+        const a = j / n * 2 * PI + rnd() * .5, r = barrel ? .62 + rnd() * .2 : .7, qx = px + cos(a) * r, qz = pz + sin(a) * r
+        if (!free(qx, qz)) continue
+        const seated = !barrel && rnd() < .7
+        if (seated) { block(qx, qz, y, y + .44, .2, .2, a, 5, k === 'martini' ? 15 : wood, 0, 0); block(qx + cos(a) * .2, qz + sin(a) * .2, y + .44, y + .86, .025, .2, a, 5, k === 'martini' ? 15 : wood, 0, 0) }
+        people.push({ x: qx, z: qz, y, face: a + PI, seated, top: barrel ? 1.03 : .75, phase: rnd() * 40, rate: .7 + rnd() * .6, h: .93 + rnd() * .14, mode: 0,
+          shirt: cloth[floor(rnd() * cloth.length)], legs: cloth[floor(rnd() * 4) + 1].map(c => c * .5), skin: skins[floor(rnd() * skins.length)], hair: hairs[floor(rnd() * hairs.length)],
+          drink: k === 'jacovino' ? [.45, .05, .1] : k === 'durty' ? (rnd() < .6 ? [.05, .03, .02] : [.8, .55, .1]) : k === 'martini' ? [.9, .35, .1] : k === 'brews' ? (rnd() < .5 ? [.85, .55, .08] : [.45, .2, .05]) : [.75, .6, .3] })
+      }
+    }
+    // a few more standing about and, outside the pub, dancing
+    for (let i = 0; i < (k === 'durty' ? 9 : 5); i++) {
+      const [px, pz] = at(2.6 + rnd() * 2.6, (rnd() - .5) * 13)
+      if (!free(px, pz) || spots.some(sp => hypot(sp[0] - px, sp[1] - pz) < 1.3) || people.some(p => hypot(p.x - px, p.z - pz) < .7)) continue
+      people.push({ x: px, z: pz, y, face: rnd() * 6.28, seated: false, top: 1.1, phase: rnd() * 40, rate: .8 + rnd() * .5, h: .93 + rnd() * .14, mode: k === 'durty' && i < 6 ? 2 : 1,
+        shirt: cloth[floor(rnd() * cloth.length)], legs: cloth[floor(rnd() * 4) + 1].map(c => c * .5), skin: skins[floor(rnd() * skins.length)], hair: hairs[floor(rnd() * hairs.length)], drink: [.8, .55, .1] })
+    }
+    // bulbs strung over the pavement
+    for (const out of [1.2, 3.4, 5.4]) for (let i = -4; i <= 4; i++) { const [bx, bz] = at(out, i * 1.6); if (free(bx, bz)) bulbs.push(bx, y + 3.25 - .25 * cos(i * .8) - out * .04, bz) }
+    for (const sd of [-6.6, 6.6]) { const [px, pz] = at(5.6, sd); if (free(px, pz)) cylinder(px, pz, y, y + 3.3, .04, 5, 5, 0, 6) }
+  }
+}
+const cityMesh = city.finish()
+// The river view stands at the water's edge a little downstream of that bridge, on the bank facing the hotel.
+const riverAt = min(river.n - 30, hotelBridge.i + 8) * 5
+const riverSpot = (() => {
+  const i = riverAt / 5, side = hotel && (hotel.x - river.x[i]) * -river.tz[i] + (hotel.z - river.z[i]) * river.tx[i] > 0 ? -1 : 1
+  return { x: river.x[i] - river.tz[i] * side * (RIVER - 1.4), z: river.z[i] + river.tx[i] * side * (RIVER - 1.4), y: river.wl[i] + 1.65, i }
+})()
+// Kinds: 0 broadleaf, 1 cypress, 2 conifer. Trees near the low viewpoints get the detailed crown and a trunk.
+const nearTrees = [], farTrees = []
+const closeTo = [[0, 0, 420], [420, 300, 400], [525, -185, 380], [riverSpot.x, riverSpot.z, 300]]
+function plant(x, z, r, h, kind = 0, onBank = false) {
+  const bank = river.y(x, z)
+  if (bank !== null && !onBank) return
+  const list = closeTo.some(([cx, cz, d]) => hypot(x - cx, z - cz) < d) ? nearTrees : farTrees
+  list.push(x, bank ?? ground(x, z), z, r, h, random(), kind)
+}
+for (let i = 0; i < D.trees.length; i += 2) plant(D.trees[i] / 4, D.trees[i + 1] / 4, 2.6 + random() * 1.6, 8 + random() * 6)
+for (let z = LZ0 + 4; z < LZ1; z += 8) for (let x = LX0 + 4; x < LX1; x += 8) {
+  const px = x + (random() - .5) * 8, pz = z + (random() - .5) * 8, k = landClass(px, pz), r = random(), far = hypot(px, pz) > 1700
+  if (k === 1) { if (!far || r < .55) plant(px, pz, (3.4 + random() * 2.4) * (far ? 1.3 : 1), 11 + random() * 9, random() < .1 ? 2 : 0) }
+  else if (k === 13) { if (r < .3) plant(px, pz, 2 + random() * 1.5, 3.5 + random() * 3) }
+  else if (k === 10) { if (r < (cover.length ? .17 : .3)) plant(px, pz, 3 + random() * 2.2, 9 + random() * 8, random() < .2 ? 2 : 0) }
+  else if (k === 8) { if (r < .16) plant(px, pz, 1.1 + random() * .4, 9 + random() * 5, 1) }
+  else if (k === 0 || k === 6 || k === 3 || k === 4) {
+    const near = built(px, pz)
+    if (near > 0 && near < 40 && r < .075) {
+      const kind = random() < .1 ? 1 : random() < .22 ? 2 : 0
+      plant(px, pz, kind === 1 ? 1.1 + random() * .5 : kind === 2 ? 2.4 + random() * 1.4 : 2.2 + random() * 2, kind ? 8 + random() * 8 : 5.5 + random() * 6, kind)
+    } else if (!near && r < .004) plant(px, pz, 3.5 + random() * 2, 10 + random() * 6)
+  }
+}
+// Willows, alders and bushes on the sloping banks.
+for (let i = 2; i < river.n - 2; i++) for (const side of [1, -1]) {
+  const b = side > 0 ? river.left[i] : river.right[i]
+  if (b < 9.5 || random() > .42 || bridges.some(q => abs(q.i - i) < 4)) continue
+  const a = side * (RIVER + 1.2 + random() * (b - RIVER - 1.5)), bush = random() < .55
+  plant(river.x[i] - river.tz[i] * a + random() * 3, river.z[i] + river.tx[i] * a + random() * 3, bush ? 1.2 + random() * 1.2 : 2 + random() * 2.4, bush ? 1.6 + random() * 1.8 : 5 + random() * 6, 0, true)
+}
+const treeCount = (nearTrees.length + farTrees.length) / 7
+function treeMesh(instances, detailed) {
+  const t = (1 + sqrt(5)) / 2
+  let v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(normalize)
+  let faces = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]
+  const data = [], normals = [], index = []
+  if (detailed) {
+    const mid = new Map(), next = []
+    const half = (a, b) => { const key = a < b ? a * 1000 + b : b * 1000 + a; if (!mid.has(key)) { mid.set(key, v.length); v.push(normalize(v[a].map((x, i) => x + v[b][i]))) } return mid.get(key) }
+    for (let i = 0; i < faces.length; i += 3) {
+      const [a, b, c] = faces.slice(i, i + 3), ab = half(a, b), bc = half(b, c), ca = half(c, a)
+      next.push(a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca)
+    }
+    faces = next
+    // A crown is a cluster of overlapping lobes.
+    for (const [x, y, z, r] of [[0, -.1, 0, .74], [.48, .05, .12, .5], [-.42, 0, .3, .5], [.02, .1, -.5, .5], [-.22, .5, -.08, .5], [.26, .46, .2, .46]]) {
+      const base = data.length / 4
+      for (const p of v) { data.push(x + p[0] * r, y + p[1] * r, z + p[2] * r, 0); normals.push(...p) }
+      for (const f of faces) index.push(base + f)
+    }
+    const base = data.length / 4
+    for (let y = 0; y < 2; y++) for (let i = 0; i < 5; i++) { data.push(cos(i * 1.2566), y, sin(i * 1.2566), 1); normals.push(cos(i * 1.2566), 0, sin(i * 1.2566)) }
+    for (let i = 0; i < 5; i++) { const j = (i + 1) % 5; index.push(base + i, base + j, base + 5 + j, base + i, base + 5 + j, base + 5 + i) }
+  } else {
+    for (const p of v) { data.push(...p, 0); normals.push(...p) }
+    index.push(...faces)
+  }
+  const vao = gl.createVertexArray()
+  gl.bindVertexArray(vao)
+  buffer(new Float32Array(data)); attribute(0, 4)
+  buffer(new Float32Array(normals)); attribute(3, 3)
+  buffer(new Float32Array(instances)); attribute(1, 3, gl.FLOAT, 28, 0, 1); attribute(2, 4, gl.FLOAT, 28, 12, 1)
+  buffer(new Uint16Array(index), gl.ELEMENT_ARRAY_BUFFER)
+  gl.bindVertexArray(null)
+  return { vao, count: index.length, instances: instances.length / 7, detail: detailed ? 1 : 0 }
+}
+const treeMeshes = [treeMesh(nearTrees, true), treeMesh(farTrees, false)]
+
+// ---------------------------------------------------------------- shop signs
+// Each mapped business gets a plain name board on its street wall. Colours follow the kind of shop, not any brand.
+const signStyle = [['#2b2b2e', '#f1ede4'], ['#1f3b2c', '#f3e9c8'], ['#5a1d1c', '#f6ead2'], ['#16161a', '#e9e2d0'], ['#f4f6f2', '#127a3c'], ['#1c2c4a', '#f0f0f0'], ['#4a3423', '#f6e8c6'], ['#e9e3d2', '#3a2f28'], ['#f6d3da', '#1c3f96'], ['#5a1420', '#f3e6c8'], ['#111113', '#efe6d2'], ['#12402a', '#e8c35a'], ['#111113', '#e2b64e'], ['#22262b', '#f0b429']]
+const signCanvas = document.createElement('canvas'); signCanvas.width = 2048; signCanvas.height = 64 * Math.ceil(head.signs.length / 4) + 192
+const signMesh = (() => {
+  const g = signCanvas.getContext('2d'), pos = [], tc = []
+  g.textAlign = 'center'; g.textBaseline = 'middle'
+  head.signs.forEach((sg, i) => {
+    if (sg[6] > 8 && sg[7] === undefined) sg[7] = 3.12
+    const [x, z, nx, nz, w, name, cat, up] = sg
+    const cx = (i % 4) * 512, cy = floor(i / 4) * 64, [back, ink] = signStyle[cat], squeeze = (512 / w) / (64 / .62)
+    g.fillStyle = back; g.fillRect(cx, cy, 512, 64)
+    g.strokeStyle = ink; g.lineWidth = 2; g.globalAlpha = .5; g.strokeRect(cx + 5, cy + 5, 502, 54); g.globalAlpha = 1
+    g.save(); g.translate(cx + 256, cy + 33); g.scale(squeeze, 1)
+    let size = 38
+    g.font = `600 ${size}px Georgia, 'Times New Roman', serif`
+    const room = (cat === 4 ? 400 : 470) / squeeze, wide = g.measureText(name).width
+    if (wide > room) { size *= room / wide; g.font = `600 ${size}px Georgia, 'Times New Roman', serif` }
+    g.fillStyle = ink; g.fillText(name, 0, 0); g.restore()
+    if (cat === 4) for (const ex of [34, 478]) { g.fillStyle = ink; g.fillRect(cx + ex - 6 * squeeze, cy + 14, 12 * squeeze, 36); g.fillRect(cx + ex - 18 * squeeze, cy + 26, 36 * squeeze, 12) }
+    const ux = -nz, uz = nx, px = x + nx * .14, pz = z + nz * .14, y = ground(x, z) + (up ?? (hypot(x - 2, z - 10) < 38 ? 3.82 : 2.78))
+    const u0 = cx / 2048, u1 = (cx + 512) / 2048, v0 = cy / signCanvas.height, v1 = (cy + 64) / signCanvas.height
+    const L = [px + ux * w / 2, pz + uz * w / 2], R = [px - ux * w / 2, pz - uz * w / 2]
+    pos.push(L[0], y, L[1], R[0], y, R[1], R[0], y + .62, R[1], L[0], y, L[1], R[0], y + .62, R[1], L[0], y + .62, L[1])
+    tc.push(u0, v1, 0, u1, v1, 0, u1, v0, 0, u0, v1, 0, u1, v0, 0, u0, v0, 0)
+  })
+  if (neon) {
+    const top = signCanvas.height - 192, { x, z, y, nx, nz, w, h } = neon, rx = nz, rz = -nx
+    g.fillStyle = '#000'; g.fillRect(0, top, 2048, 192)
+    g.font = '700 150px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.strokeStyle = '#c8ffd9'; g.lineWidth = 9; g.lineJoin = 'round'
+    'HOTEL'.split('').forEach((ch, i) => g.strokeText(ch, 96 + i * 150, top + 100))
+    const u1 = 770 / 2048, v0 = (top + 8) / signCanvas.height, v1 = (top + 184) / signCanvas.height
+    const L = [x - rx * w / 2, z - rz * w / 2], R = [x + rx * w / 2, z + rz * w / 2]
+    pos.push(L[0], y, L[1], R[0], y, R[1], R[0], y + h, R[1], L[0], y, L[1], R[0], y + h, R[1], L[0], y + h, L[1])
+    tc.push(0, v1, 1, u1, v1, 1, u1, v0, 1, 0, v1, 1, u1, v0, 1, 0, v0, 1)
+  }
+  const vao = gl.createVertexArray()
+  gl.bindVertexArray(vao)
+  buffer(new Float32Array(pos)); attribute(0, 3)
+  buffer(new Float32Array(tc)); attribute(1, 3)
+  gl.bindVertexArray(null)
+  return { vao, count: pos.length / 3 }
+})()
+
+// ---------------------------------------------------------------- street lamps
+const lamps = []     // x, y, z, radius, r, g, b, always
+const lightCanvas = document.createElement('canvas'); lightCanvas.width = 1720; lightCanvas.height = 2048
+{
+  const g = lightCanvas.getContext('2d'), sx = 1720 / (LX1 - LX0), sz = 2048 / (LZ1 - LZ0)
+  g.fillStyle = '#000'; g.fillRect(0, 0, 1720, 2048)
+  g.globalCompositeOperation = 'lighter'
+  const pool = (x, z, r, strength) => {
+    const px = (x - LX0) * sx, pz = (z - LZ0) * sz, pr = r * sx
+    const grad = g.createRadialGradient(px, pz, 0, px, pz, pr)
+    const v = round(255 * strength)
+    grad.addColorStop(0, `rgb(${v},${v},${v})`); grad.addColorStop(.35, `rgb(${v >> 1},${v >> 1},${v >> 1})`); grad.addColorStop(1, '#000')
+    g.fillStyle = grad; g.fillRect(px - pr, pz - pr, pr * 2, pr * 2)
+  }
+  roads.forEach(({ c: k, p }, ri) => {
+    if (k > 2 && k !== 4) return
+    const spacing = k === 2 ? 36 : 30, side = roadWidth[k] / 2 + .8, cool = hash(ri * 5 + 1) > .55
+    let carry = spacing * hash(ri), n = 0
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = hypot(dx, dz)
+      for (; carry < len; carry += spacing, n++) {
+        const s = n & 1 ? side : -side, x = p[i] + dx / len * carry - dz / len * s, z = p[i + 1] + dz / len * carry + dx / len * s
+        if (built(x, z) < 4) continue
+        const h = k === 2 ? 6.5 : 8.5, old = abs(x) < 270 && abs(z) < 340
+        lamps.push(x, ground(x, z) + (old ? 5 : h), z, old ? .4 : .5, ...(old ? [.8, .5, .24] : cool ? [.8, .64, .46] : [.8, .48, .19]), 0)
+        pool(x, z, old ? 15 : 19, old ? .62 : .5)
+      }
+      carry -= len
+    }
+  })
+  pool(0, 0, 30, .3); pool(piazza[0], piazza[1], 26, .3)
+  for (const v of venues) pool(v.x + v.nx * 3, v.z + v.nz * 3, 13, .55)
+  const [sxm, szm] = head.station
+  for (let i = -3; i <= 3; i++) { pool(sxm + i * 6, szm + i * 22, 16, .45); lamps.push(sxm + i * 6, ground(sxm, szm) + 6, szm + i * 22, .6, .95, .85, .7, 0) }
+}
+for (const b of bridges) for (const s of [-.6, .6]) for (const o of [-1, 1]) {
+  if (b.wide < 3) continue
+  lamps.push(b.x + b.rx * s * b.half - b.rz * o * (b.wide - .2), b.y + 4.2, b.z + b.rz * s * b.half + b.rx * o * (b.wide - .2), .4, .8, .56, .3, 0)
+}
+for (let i = 0; i < bulbs.length; i += 3) lamps.push(bulbs[i], bulbs[i + 1], bulbs[i + 2], .16, 1.1, .78, .4, 0)
+if (neon) for (const o of [-2.4, 0, 2.4]) lamps.push(neon.x + neon.nz * o + neon.nx * .4, neon.y + .9, neon.z - neon.nx * o + neon.nz * .4, 1.3, .03, .5, .14, 0)
+const lampCount = lamps.length / 8
+
+// ---------------------------------------------------------------- far paint: lakes, rivers, settlements
+const FAR = [GX0, GZ0, GX0 + (NX - 1) * CELL, GZ0 + (NZ - 1) * CELL]
+const farCanvas = document.createElement('canvas'); farCanvas.width = 2048; farCanvas.height = 1656
+{
+  const g = farCanvas.getContext('2d'), sx = 2048 / (FAR[2] - FAR[0]), sz = 1656 / (FAR[3] - FAR[1])
+  g.fillStyle = '#000'; g.fillRect(0, 0, 2048, 1656)
+  g.setTransform(sx, 0, 0, sz, -FAR[0] * sx, -FAR[1] * sz)
+  g.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < D.places.length; i += 3) {
+    const x = D.places[i] * 8, z = D.places[i + 1] * 8, k = D.places[i + 2], r = [350, 750, 1500, 3200][k]
+    const grad = g.createRadialGradient(x, z, 0, x, z, r)
+    grad.addColorStop(0, `rgb(${[90, 150, 220, 255][k]},0,0)`); grad.addColorStop(1, '#000')
+    g.fillStyle = grad; g.fillRect(x - r, z - r, r * 2, r * 2)
+  }
+  g.fillStyle = g.strokeStyle = '#00f'; g.lineCap = g.lineJoin = 'round'
+  for (const { p } of polylines(D.lakes, 1 / 8)) { trace(g, p, true); g.fill() }
+  for (const { c, p } of polylines(D.rivers, 1 / 8)) { g.lineWidth = c * 28; trace(g, p); g.stroke() }
+}
+
+// ---------------------------------------------------------------- terrain mesh
+const terrainMesh = (() => {
+  const pos = new Float32Array(NX * NZ * 3), nrm = new Int8Array(NX * NZ * 4), idx = new Uint32Array((NX - 1) * (NZ - 1) * 6)
+  for (let j = 0, i = 0; j < NZ; j++) for (let k = 0; k < NX; k++, i++) {
+    // The outermost ring is pushed far out so the plain always reaches the horizon.
+    const edge = k === 0 || j === 0 || k === NX - 1 || j === NZ - 1
+    const x = GX0 + k * CELL, z = GZ0 + j * CELL, far = edge ? 5 : 1
+    pos[i * 3] = edge ? x * far : x; pos[i * 3 + 1] = H[i]; pos[i * 3 + 2] = edge ? z * far : z
+    const dx = (H[j * NX + min(k + 1, NX - 1)] - H[j * NX + max(k - 1, 0)]) / (2 * CELL)
+    const dz = (H[min(j + 1, NZ - 1) * NX + k] - H[max(j - 1, 0) * NX + k]) / (2 * CELL)
+    const n = normalize([-dx, 1, -dz])
+    nrm[i * 4] = n[0] * 127; nrm[i * 4 + 1] = n[1] * 127; nrm[i * 4 + 2] = n[2] * 127
+  }
+  let n = 0
+  for (let j = 0; j < NZ - 1; j++) for (let k = 0; k < NX - 1; k++) {
+    const i = j * NX + k
+    idx[n++] = i; idx[n++] = i + NX; idx[n++] = i + 1; idx[n++] = i + 1; idx[n++] = i + NX; idx[n++] = i + NX + 1
+  }
+  const vao = gl.createVertexArray()
+  gl.bindVertexArray(vao)
+  buffer(pos); attribute(0, 3)
+  buffer(nrm); attribute(1, 3, gl.BYTE, 4, 0, 0, true)
+  buffer(idx, gl.ELEMENT_ARRAY_BUFFER)
+  gl.bindVertexArray(null)
+  return { vao, count: n }
+})()
+
+// ---------------------------------------------------------------- traffic
+function path(p) {
+  const s = new Float32Array(p.length / 2)
+  for (let i = 1; i < s.length; i++) s[i] = s[i - 1] + hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1])
+  return { p, s, length: s[s.length - 1] }
+}
+function along(route, d, out) {
+  const { p, s } = route
+  d = clamp(d, 0, route.length)
+  let lo = 0, hi = s.length - 1
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (s[mid] <= d) lo = mid; else hi = mid }
+  const t = (d - s[lo]) / max(s[hi] - s[lo], 1e-4), dx = p[hi * 2] - p[lo * 2], dz = p[hi * 2 + 1] - p[lo * 2 + 1], len = hypot(dx, dz) || 1
+  out.x = p[lo * 2] + dx * t; out.z = p[lo * 2 + 1] + dz * t; out.dx = dx / len; out.dz = dz / len
+  return out
+}
+const routes = polylines(D.routes, 4).map(r => path(r.p))
+const paints = [[.82, .82, .8], [.55, .57, .6], [.25, .26, .28], [.06, .06, .07], [.5, .06, .05], [.08, .15, .36], [.78, .78, .76], [.4, .42, .45]]
+const cars = []
+routes.forEach((route, ri) => {
+  for (let d = 60 + random() * 120; d < route.length - 40; d += 110 + random() * 260) {
+    cars.push({ route, d, dir: random() < .5 ? 1 : -1, speed: 8 + random() * 5, paint: paints[floor(random() * paints.length)] })
+  }
+})
+const railway = path(polylines(D.train, 4)[0].p)
+let stationAt = 0
+{
+  const q = {}; let best = 1e9
+  for (let d = 0; d < railway.length; d += 5) { along(railway, d, q); const e = hypot(q.x - head.station[0], q.z - head.station[1]); if (e < best) { best = e; stationAt = d } }
+}
+const train = { d: max(60, stationAt - 900), dir: 1 }
+// Mallards paddle in small groups; grey herons and little egrets stand in the shallows.
+const ducks = [], herons = []
+for (const [at, count] of [[-42, 5], [-22, 4], [-12, 3], [8, 6], [34, 3], [70, 5], [120, 4], [-110, 5], [-200, 4], [260, 6], [-380, 5], [480, 4], [700, 5], [-650, 4]]) {
+  for (let i = 0; i < count; i++) ducks.push({ d: riverAt + at + random() * 9, off: (random() - .5) * 8, phase: random() * 60, male: random() < .5 })
+}
+for (const [at, off, white] of [[-10, 4.6, 0], [-19, -5.2, 1], [-34, 5.4, 0], [16, -5.8, 0], [44, 5.2, 1], [-75, -5.5, 1], [150, 5.6, 0], [-240, -5.4, 0], [330, 5.5, 1]]) {
+  herons.push({ d: riverAt + at, off, white, phase: random() * 60 })
+}
+const BOX = 11, SPRITE = 8
+const boxData = new Float32Array((cars.length * 2 + 4 + ducks.length * 4 + herons.length * 9 + people.length * 10) * BOX), lightData = new Float32Array((cars.length * 4 + 8) * SPRITE)
+let boxCount = 0, lightCount = 0
+function traffic(dt) {
+  const q = {}
+  boxCount = lightCount = 0
+  const box = (x, y, z, sx, sy, sz, turn, kind, c) => { boxData.set([x, y, z, sx, sy, sz, turn, kind, c[0], c[1], c[2]], boxCount++ * BOX) }
+  const light = (x, y, z, r, c, always) => { lightData.set([x, y, z, r, c[0], c[1], c[2], always], lightCount++ * SPRITE) }
+  for (const car of cars) {
+    car.d += car.dir * car.speed * dt
+    if (car.d > car.route.length) car.d -= car.route.length
+    if (car.d < 0) car.d += car.route.length
+    along(car.route, car.d, q)
+    const fx = q.dx * car.dir, fz = q.dz * car.dir, x = q.x - fz * 1.6, z = q.z + fx * 1.6, y = ground(x, z), turn = atan2(fz, fx)
+    box(x, y + .28, z, 4.2, .72, 1.72, turn, 0, car.paint)
+    box(x - fx * .25, y + 1, z - fz * .25, 2.2, .5, 1.56, turn, 1, car.paint)
+    for (const s of [-.6, .6]) {
+      light(x + fx * 2.15 - fz * s, y + .65, z + fz * 2.15 + fx * s, .32, [1.5, 1.4, 1.1], 0)
+      light(x - fx * 2.15 - fz * s, y + .7, z - fz * 2.15 + fx * s, .24, [.9, .05, .03], 0)
+    }
+  }
+  // The regional train slows to a crawl through the station and turns back at the edge of the map.
+  const gap = abs(train.d - stationAt)
+  train.d += train.dir * dt * 24 * clamp(.035 + gap / 420, 0, 1)
+  if (train.d > railway.length - 5) train.dir = -1
+  if (train.d < 110) train.dir = 1
+  for (let i = 0; i < 4; i++) {
+    along(railway, train.d - i * 26.4, q)
+    const y = ground(q.x, q.z)
+    box(q.x, y + .9, q.z, 25.6, 3.3, 2.9, atan2(q.dz, q.dx), 2, [.1, .32, .25])
+    if (i === 0 || i === 3) {
+      const s = (i === 0 ? 12.9 : -12.9), on = (i === 0) === (train.dir > 0)
+      light(q.x + q.dx * s, y + 2.2, q.z + q.dz * s, .6, on ? [3, 2.8, 2.3] : [1.4, .08, .05], 0)
+    }
+  }
+  for (const b of ducks) {
+    b.d += .2 * sin(time * .11 + b.phase) * dt
+    along(river.line, b.d, q)
+    const level = river.wl[clamp(round(b.d / 5), 0, river.n - 1)]
+    const off = clamp(b.off + .9 * sin(time * .07 + b.phase * 1.7), -5.2, 5.2), way = cos(time * .11 + b.phase) > 0 ? 1 : -1
+    const turn = atan2(q.dz * way, q.dx * way) + .5 * sin(time * .4 + b.phase), fx = cos(turn), fz = sin(turn)
+    const x = q.x - q.dz * off, z = q.z + q.dx * off, y = level + .012 * sin(time * 2.1 + b.phase) - .04
+    box(x, y, z, .36, .16, .2, turn, 3, b.male ? [.34, .34, .32] : [.17, .12, .07])
+    box(x - fx * .19, y + .08, z - fz * .19, .09, .08, .11, turn, 3, b.male ? [.03, .03, .03] : [.12, .08, .05])
+    box(x + fx * .19, y + .12, z + fz * .19, .1, .12, .09, turn, 3, b.male ? [.02, .12, .06] : [.15, .11, .07])
+    box(x + fx * .27, y + .16, z + fz * .27, .07, .025, .045, turn, 3, [.5, .36, .04])
+  }
+  for (const b of herons) {
+    along(river.line, b.d, q)
+    const x = q.x - q.dz * b.off, z = q.z + q.dx * b.off, y = river.wl[clamp(round(b.d / 5), 0, river.n - 1)] - .12, k = b.white ? .62 : 1
+    const turn = atan2(q.dz, q.dx) + (b.off > 0 ? -1 : 1) * 1.2 + .35 * sin(time * .13 + b.phase), fx = cos(turn), fz = sin(turn)
+    const body = b.white ? [.8, .8, .78] : [.28, .31, .36], pale = b.white ? [.85, .85, .83] : [.62, .64, .66], nod = .035 * sin(time * .5 + b.phase)
+    const part = (f, h, sx, sy, sz, c, side = 0) => box(x + (fx * f - fz * side) * k, y + h * k, z + (fz * f + fx * side) * k, sx * k, sy * k, sz * k, turn, 3, c)
+    part(0, 0, .025, .52, .025, [.2, .18, .1], .045); part(-.03, 0, .025, .52, .025, [.2, .18, .1], -.045)
+    part(0, .5, .46, .2, .17, pale); part(-.06, .6, .38, .1, .19, body)
+    part(.2, .66, .06, .26, .06, pale); part(.235 + nod, .9, .055, .17, .055, pale)
+    part(.27 + nod, 1.05, .13, .07, .065, pale); part(.42 + nod, 1.07, .17, .025, .025, b.white ? [.05, .05, .05] : [.55, .4, .08])
+    if (!b.white) part(.22 + nod, 1.11, .12, .02, .05, [.03, .03, .04])
+  }
+  // People: they sway and turn to each other as they talk, lift a glass now and then, and a few dance outside the pub.
+  for (const p of people) {
+    const t = time * p.rate + p.phase, k = p.h, dance = p.mode === 2
+    const turn = p.face + (dance ? .9 * sin(t * 1.9) : .28 * sin(t * .43) + .1 * sin(t * 1.7)), fx = cos(turn), fz = sin(turn)
+    const lean = dance ? .08 * sin(t * 3.8) : .025 * sin(t * 1.1), hop = dance ? .09 * abs(sin(t * 3.8)) : .008 * sin(t * 2.3)
+    const sit = p.seated ? -.36 : 0, y = p.y + hop
+    const part = (f, side, h, sx, sy, sz, c, shift = 1) => box(p.x + (fx * f - fz * (side + lean * shift)) * k, y + h * k, p.z + (fz * f + fx * (side + lean * shift)) * k, sx * k, sy * k, sz * k, turn, 3, c)
+    if (p.seated) {
+      for (const s of [-.1, .1]) { part(.2, s, .44, .44, .13, .14, p.legs, 0); part(.4, s, 0, .12, .46, .13, p.legs, 0) }
+    } else for (const s of [-.1, .1]) part(dance ? .05 * sin(t * 3.8 + s * 30) : 0, s, 0, .14, .86, .15, p.legs, 0)
+    part(0, 0, .86 + sit, .22, .6, .4, p.shirt)
+    part(.02, 0, 1.5 + sit, .19, .22, .18, p.skin, 1.6); part(-.01, 0, 1.7 + sit, .2, .07, .19, p.hair, 1.6)
+    part(0, -.25, .9 + sit, .1, .55, .1, p.shirt)
+    const sip = dance ? .5 + .5 * sin(t * 1.9) : max(0, sin(t * .31 + p.phase)) ** 6, up = .26 * sip
+    part(0, .25, 1.08 + sit, .1, .37, .1, p.shirt)
+    part(.17, .25, 1.06 + sit + up, .32, .085, .085, p.skin); part(.33, .25, 1.14 + sit + up, .06, .13, .06, p.drink)
+  }
+}
+
+// ---------------------------------------------------------------- GPU resources
+const terrainPass = program(terrainVertex, terrainFragment), cityPass = program(buildingVertex, buildingFragment)
+const cityDepth = program(buildingVertex, depthFragment), treePass = program(treeVertex, treeFragment), treeDepth = program(treeVertex, depthFragment), signPass = program(signVertex, signFragment), riverPass = program(riverVertex, riverFragment)
+const boxPass = program(boxVertex, boxFragment), spritePass = program(spriteVertex, spriteFragment), skyPass = program(screenVertex, skyFragment)
+const brightPass = program(screenVertex, brightFragment), blurPass = program(screenVertex, blurFragment), finalPass = program(screenVertex, finalFragment)
+{
+  const noise = new Uint8Array(256 * 256 * 4)
+  for (let i = 0; i < noise.length; i++) noise[i] = random() * 256
+  texture(0, noise, { width: 256, height: 256, wrap: gl.REPEAT })
+}
+texture(1, groundCanvas, { format: gl.SRGB8_ALPHA8 })
+texture(2, centreCanvas, { format: gl.SRGB8_ALPHA8 })
+texture(3, lightCanvas)
+texture(4, farCanvas)
+texture(10, waterCanvas)
+texture(8, signCanvas, { format: gl.SRGB8_ALPHA8 })
+texture(9, piazzaCanvas, { format: gl.SRGB8_ALPHA8 })
+const SHADOW = 4096
+const shadowTex = gl.createTexture()
+gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex)
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW)
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL)
+const shadowTarget = gl.createFramebuffer()
+gl.bindFramebuffer(gl.FRAMEBUFFER, shadowTarget)
+gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0)
+gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE)
+
+const unitCube = (() => {
+  const v = [], f = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]
+  for (let i = 0; i < 8; i++) v.push(i & 1 ? .5 : -.5, i & 2 ? .5 : -.5, i & 4 ? .5 : -.5)
+  const vao = gl.createVertexArray()
+  gl.bindVertexArray(vao)
+  buffer(new Float32Array(v)); attribute(0, 3)
+  const instances = buffer(boxData, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW)
+  attribute(1, 3, gl.FLOAT, 44, 0, 1); attribute(2, 3, gl.FLOAT, 44, 12, 1); attribute(3, 2, gl.FLOAT, 44, 24, 1); attribute(4, 3, gl.FLOAT, 44, 32, 1)
+  buffer(new Uint16Array(f), gl.ELEMENT_ARRAY_BUFFER)
+  gl.bindVertexArray(null)
+  return { vao, instances }
+})()
+function spriteBatch(data, usage) {
+  const vao = gl.createVertexArray()
+  gl.bindVertexArray(vao)
+  buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); attribute(0, 2)
+  const instances = buffer(data, gl.ARRAY_BUFFER, usage)
+  attribute(1, 4, gl.FLOAT, 32, 0, 1); attribute(2, 4, gl.FLOAT, 32, 16, 1)
+  gl.bindVertexArray(null)
+  return { vao, instances }
+}
+const lampBatch = spriteBatch(new Float32Array(lamps), gl.STATIC_DRAW), lightBatch = spriteBatch(lightData, gl.DYNAMIC_DRAW)
+const emptyVAO = gl.createVertexArray()
+
+let width = 0, height = 0, sceneTarget, resolveTarget, sceneTex, bloomA, bloomB, bloomTexA, bloomTexB, bw = 0, bh = 0
+const colorFormat = floatTargets ? gl.RGBA16F : gl.RGBA8
+function colorTarget(unit, w, h) {
+  const t = gl.createTexture()
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t)
+  gl.texStorage2D(gl.TEXTURE_2D, 1, colorFormat, w, h)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  const f = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+  return [f, t]
+}
+let renderScale = 1
+function resize() {
+  const ratio = min(window.devicePixelRatio || 1, 2) * renderScale
+  const w = max(2, round(canvas.clientWidth * ratio)), h = max(2, round(canvas.clientHeight * ratio))
+  if (w === width && h === height) return
+  width = canvas.width = w; height = canvas.height = h
+  for (const t of [sceneTex, bloomTexA, bloomTexB]) if (t) gl.deleteTexture(t)
+  const samples = min(4, gl.getParameter(gl.MAX_SAMPLES))
+  sceneTarget = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget)
+  for (const [format, slot] of [[colorFormat, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
+    const r = gl.createRenderbuffer()
+    gl.bindRenderbuffer(gl.RENDERBUFFER, r)
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, slot, gl.RENDERBUFFER, r)
+  }
+  ;[resolveTarget, sceneTex] = colorTarget(6, w, h)
+  bw = max(1, w >> 2); bh = max(1, h >> 2)
+  ;[bloomA, bloomTexA] = colorTarget(7, bw, bh)
+  ;[bloomB, bloomTexB] = colorTarget(7, bw, bh)
+}
+
+// ---------------------------------------------------------------- light through the evening
+const keys = [
+  // sun elevation, zenith, horizon towards the sun, horizon away, sunlight, sky light, glow, exposure
+  [-30, [.0035, .006, .016], [.008, .011, .024], [.007, .010, .022], [0, 0, 0], [.009, .012, .024], [0, 0, 0], 2.0],
+  [-14, [.006, .011, .032], [.022, .024, .05], [.012, .016, .036], [0, 0, 0], [.014, .019, .04], [.02, .012, .012], 1.9],
+  [-6, [.022, .045, .15], [.55, .24, .12], [.07, .075, .16], [0, 0, 0], [.065, .078, .15], [.55, .2, .08], 1.5],
+  [-1, [.06, .12, .34], [1.25, .52, .16], [.30, .24, .34], [.5, .16, .04], [.20, .20, .30], [1.1, .42, .1], 1.25],
+  [3, [.08, .17, .44], [1.2, .62, .24], [.42, .38, .46], [1.35, .62, .22], [.26, .27, .36], [1.2, .55, .16], 1.1],
+  [10, [.09, .21, .52], [.95, .72, .46], [.50, .56, .68], [1.8, 1.25, .78], [.29, .33, .43], [.9, .6, .3], 1],
+  [25, [.10, .25, .60], [.60, .70, .82], [.50, .64, .84], [1.9, 1.7, 1.42], [.30, .36, .48], [.5, .45, .35], 1],
+  [50, [.10, .26, .64], [.52, .68, .86], [.50, .66, .88], [1.95, 1.85, 1.65], [.30, .37, .50], [.4, .38, .32], 1],
+]
+function atmosphere(dusk) {
+  const el = mix(46, -30, dusk), az = mix(235, 342, dusk) * RAD, e = el * RAD
+  let i = 0
+  while (i < keys.length - 2 && el > keys[i + 1][0]) i++
+  const a = keys[i], b = keys[i + 1], t = clamp((el - a[0]) / (b[0] - a[0]), 0, 1)
+  const v = k => typeof a[k] === 'number' ? mix(a[k], b[k], t) : a[k].map((x, j) => mix(x, b[k][j], t))
+  const nightness = smooth(-2, -16, el)
+  return {
+    el, sunDir: [sin(az) * cos(e), sin(e), -cos(az) * cos(e)],
+    zenith: v(1), horizonSun: v(2), horizonAway: v(3), sunCol: v(4), ambCol: v(5), sunGlow: v(6), exposure: v(7),
+    moonCol: [.02 * nightness, .028 * nightness, .05 * nightness], lampCol: [1, .66, .34],
+    lampOn: smooth(4, -3, el), litFrac: smooth(7, -6, el) * mix(.42, .26, smooth(-8, -30, el)),
+    fogDensity: 3.6e-5 * (1 + .6 * smooth(18, 0, el)), stars: smooth(-5, -15, el), nightGlow: nightness,
+    cloudLit: v(4).map((x, j) => x * .55 + v(5)[j] * 1.5 + v(2)[j] * .25), cloudDark: v(5).map((x, j) => x * 1.1 + v(1)[j] * .3),
+    shadowOn: el > .5 ? 1 : 0
+  }
+}
+
+// ---------------------------------------------------------------- camera and controls
+const views = [
+  // name, x, z, height above ground, heading (degrees from north), pitch, field of view
+  ['Monte Rosa', 420, 300, 46, 303, -3.5, 36],
+  ['Piazza Martiri', -8.5, 27, 2.4, 44, 15, 64],
+  ['Stazione', 525, -185, 13, 298, -4, 54],
+  ["Dall'alto", 500, 1900, 400, 337, -15, 44],
+]
+{
+  // Agogna: from the water's edge towards the bridge and the hotel. Ramoverde: from the bridge up to the neon letters.
+  const aim = (from, to, name, fov, at = views.length) => {
+    const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2]
+    views.splice(at, at < views.length ? 1 : 0, [name, from[0], from[2], 0, atan2(dx, -dz) / RAD, atan2(dy, hypot(dx, dz)) / RAD, fov, from[1]])
+  }
+  aim([122, ground(122, -300) + 1.8, -300], [163, ground(163, -238) + 4.5, -238], 'Parco Marazza', 62)
+  if (head.oratorio) {
+    const [ax, az, bx, bz] = head.oratorio.p, mx = (ax + bx) / 2, mz = (az + bz) / 2
+    aim([mx + 21, ground(mx + 21, mz - 15) + 1.7, mz - 15], [mx - 6, ground(mx, mz) + 10.5, mz + 3], 'Oratorio', 74)
+  }
+  if (head.gil) aim([head.gil.x + 36, ground(head.gil.x + 36, head.gil.z - 4) + 1.7, head.gil.z - 4], [head.gil.x - 6, ground(head.gil.x, head.gil.z) + 5, head.gil.z + 2], 'Ex GIL', 62)
+  const stand = (x, z, tx, tz, up, name, fov) => aim([x, ground(x, z) + 1.7, z], [tx, ground(tx, tz) + up, tz], name, fov)
+  if (head.gil) stand(-300, 118, -360, 135, 4, 'Scuola Dante', 66)
+  if (head.gil) stand(-286, 445, -225, 470, 4, 'Liceo scientifico', 64)
+  if (head.bosco) stand(-528, -184, -473, -226, 7, 'Don Bosco', 68)
+  if (head.oratorio) stand(-288, -125, -335, -217, 5, 'Parco della Resistenza', 66)
+  const names = { jacovino: 'JacoVino', martini: 'Bar Martini', durty: "Durty Nelly's", alibaba: 'Alì Babà', brews: 'The Brews' }
+  for (const v of venues) {
+    const out = min(9.5, v.room - 1), side = 5 + (9.5 - out) * 1.2
+    aim([v.x + v.nx * out + v.nz * side, v.y + 1.65, v.z + v.nz * out - v.nx * side], [v.x + v.nx * 1.5, v.y + 1.9, v.z + v.nz * 1.5], names[v.k], 70)
+  }
+  if (stationHouse && head.memorial) {
+    // Stazione: from the forecourt, past the war memorial, to the station front.
+    const [mx, mz] = head.memorial, s = stationHouse
+    aim([mx + s.nx * 24 + s.nz * 15, ground(mx, mz) + 1.9, mz + s.nz * 24 - s.nx * 15], [s.x, ground(s.x, s.z) + 5.5, s.z], 'Stazione', 64, 2)
+  }
+  const b = hotelBridge, target = neon ? [(neon.x + b.x) / 2, (neon.y + b.y) / 2 - 1, (neon.z + b.z) / 2] : [b.x, b.y + 2, b.z]
+  aim([riverSpot.x, riverSpot.y, riverSpot.z], target, 'Agogna', 68)
+  if (neon && head.gil) aim([-296, ground(-296, 189) + 1.7, 189], [neon.x, neon.y - 5, neon.z], 'Hotel Ramoverde', 62)
+  else if (neon) aim([b.x, b.y + 1.7, b.z], [neon.x, neon.y - 3, neon.z], 'Hotel Ramoverde', 52)
+}
+// A preset view must never start inside a building: lift it clear of any roof it would be under.
+for (const v of views) {
+  if (v[7] !== undefined) continue
+  for (const { ring, top } of footprints) {
+    let inside = false
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      if ((ring[i + 1] > v[2]) !== (ring[j + 1] > v[2]) && v[1] < (ring[j] - ring[i]) * (v[2] - ring[i + 1]) / (ring[j + 1] - ring[i + 1]) + ring[i]) inside = !inside
+    }
+    if (inside && ground(v[1], v[2]) + v[3] < top + 2) v[3] = top + 5 - ground(v[1], v[2])
+  }
+}
+const slider = document.querySelector('input'), nav = document.querySelector('nav')
+let view = 0, time = 0, paused = false, yaw = 0, pitch = 0, zoom = 1, blend = 1, from = null, dirtyShadow = true, last = 0
+// Each view is a starting point: from it you can turn all the way round and move anywhere. move is the offset walked or flown so far.
+let move = [0, 0, 0], camera = null
+const held = new Set(), shadowAt = [1e9, 0, 0]
+let shadowMatrix = null
+const floorAt = (x, z) => river.y(x, z) ?? ground(x, z)
+const pose = () => { const v = views[view]; return [v[1] + move[0], (v[7] ?? ground(v[1], v[2]) + v[3]) + move[1], v[2] + move[2], v[4] * RAD, v[5] * RAD, v[6] * RAD] }
+// Go to the point on the ground under a screen position.
+function goTo(clientX, clientY) {
+  if (!camera) return
+  const { eye, forward, right, up, tan, aspect } = camera, sx = (clientX / canvas.clientWidth * 2 - 1) * tan * aspect, sy = (1 - clientY / canvas.clientHeight * 2) * tan
+  const d = normalize([0, 1, 2].map(i => forward[i] + right[i] * sx + up[i] * sy))
+  for (let t = 2, step = 1; t < 6000; t += step, step *= 1.03) {
+    const x = eye[0] + d[0] * t, y = eye[1] + d[1] * t, z = eye[2] + d[2] * t
+    if (y > floorAt(x, z)) continue
+    const now = pose()
+    from = current.slice(); blend = 0
+    move = [move[0] + x - now[0], move[1] + floorAt(x, z) + 1.7 - now[1], move[2] + z - now[2]]
+    return
+  }
+}
+let current = pose()
+function nextView(step = 1) {
+  from = current.slice(); from[3] += yaw; from[4] += pitch; from[5] *= zoom
+  view = (view + step + views.length) % views.length
+  yaw = pitch = 0; zoom = 1; blend = 0; move = [0, 0, 0]
+  document.querySelector('#view span').textContent = views[view][0]
+}
+function togglePause() { paused = !paused; document.querySelector('#pause path').setAttribute('d', paused ? 'M8 5v14l11-7z' : 'M8 5v14m8-14v14') }
+function fullscreen() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.() }
+let hideTimer
+const hint = document.querySelector('#hint'), where = document.querySelector('#where')
+function showControls() { nav.classList.remove('hidden'); hint.classList.remove('hidden'); clearTimeout(hideTimer); hideTimer = setTimeout(() => { nav.classList.add('hidden'); hint.classList.add('hidden') }, 4500) }
+document.querySelector('#view').onclick = () => nextView()
+document.querySelector('#pause').onclick = togglePause
+document.querySelector('#full').onclick = fullscreen
+slider.oninput = () => { dirtyShadow = true }
+addEventListener('keydown', e => {
+  if (e.target === slider) return
+  if (e.key === 'c' || e.key === 'C') nextView()
+  else if (e.key === ' ') { e.preventDefault(); togglePause() }
+  else if (e.key === 'f' || e.key === 'F') fullscreen()
+  else if (e.key === 'p' || e.key === 'P') where.hidden = !where.hidden
+  else if (e.key === '.') { slider.value = +slider.value + 20; dirtyShadow = true }
+  else if (e.key === ',') { slider.value = +slider.value - 20; dirtyShadow = true }
+  else { held.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); if (e.key.startsWith('Arrow')) e.preventDefault() }
+  showControls()
+})
+addEventListener('keyup', e => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key))
+addEventListener('blur', () => held.clear())
+canvas.addEventListener('dblclick', e => goTo(e.clientX, e.clientY))
+const pointers = new Map()
+let pinch = 0
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]) })
+let tapped = [0, 0, 0]
+canvas.addEventListener('pointerup', e => {
+  pointers.delete(e.pointerId); pinch = 0
+  if (e.pointerType === 'touch') {
+    if (e.timeStamp - tapped[0] < 320 && hypot(e.clientX - tapped[1], e.clientY - tapped[2]) < 24) goTo(e.clientX, e.clientY)
+    tapped = [e.timeStamp, e.clientX, e.clientY]
+  }
+})
+canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinch = 0 })
+addEventListener('pointermove', e => {
+  showControls()
+  const p = pointers.get(e.pointerId)
+  if (!p) return
+  if (pointers.size === 1) {
+    const k = current[5] * zoom / canvas.clientHeight
+    yaw -= (e.clientX - p[0]) * k; pitch = clamp(pitch + (e.clientY - p[1]) * k, -1.45 - current[4], 1.45 - current[4])
+  }
+  p[0] = e.clientX; p[1] = e.clientY
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()], d = hypot(a[0] - b[0], a[1] - b[1])
+    if (pinch) zoom = clamp(zoom * pinch / d, .25, 1.5)
+    pinch = d
+  }
+})
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom * exp(e.deltaY * .0012), .25, 1.5); showControls() }, { passive: false })
+
+// ---------------------------------------------------------------- frame
+const screen = () => { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3) }
+function render(now) {
+  const dt = paused ? 0 : min(.1, (now - last) / 1000 || 0)
+  last = now; time += dt
+  resize()
+  const A = atmosphere(slider.value / 1000)
+  // camera
+  const target = pose()
+  if (blend < 1) {
+    blend = min(1, blend + (now - (render.t || now)) / 1400)
+    const t = blend * blend * (3 - 2 * blend)
+    let turn = target[3] - from[3]; turn = ((turn + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI
+    current = target.map((v, i) => i === 3 ? from[3] + turn * t : mix(from[i], v, t))
+    dirtyShadow = true
+  } else current = target
+  // walking and flying
+  const stride = (now - (render.t || now)) / 1000, key = k => held.has(k) ? 1 : 0
+  if (held.size && stride < .5) {
+    const h = current[3] + yaw, here = pose(), above = max(0, here[1] - floorAt(here[0], here[2]))
+    const speed = clamp(above * .9, 5, 320) * (held.has('Shift') ? 3.5 : 1) * stride
+    const ahead = key('w') + key('ArrowUp') - key('s') - key('ArrowDown'), across = key('d') - key('a')
+    yaw += (key('ArrowRight') - key('ArrowLeft')) * stride * 1.2
+    move[0] += (sin(h) * ahead + cos(h) * across) * speed; move[2] += (-cos(h) * ahead + sin(h) * across) * speed
+    move[1] += (key('e') - key('q')) * speed * .7
+    const there = pose(), least = floorAt(there[0], there[2]) + 1.2
+    if (there[1] < least) move[1] += least - there[1]
+    if (blend >= 1) current = pose()
+  }
+  render.t = now
+  const sway = paused ? 0 : 1
+  const heading = current[3] + yaw + sin(time * .05) * .012 * sway, tilt = current[4] + pitch + sin(time * .037) * .004 * sway, fov = current[5] * zoom
+  const eye = [current[0], current[1], current[2]]
+  const forward = [sin(heading) * cos(tilt), sin(tilt), -cos(heading) * cos(tilt)]
+  const right = [cos(heading), 0, sin(heading)], up = cross(right, forward)
+  const above = eye[1] - ground(eye[0], eye[2]), near = clamp(above * .12, 1.5, 30)
+  const aspect = width / height, tan = Math.tan(fov / 2)
+  const viewProj = multiply(perspective(fov, aspect, near, 420000), viewMatrix(eye, right, up, forward))
+  camera = { eye, forward, right, up, tan, aspect }
+  if (!where.hidden) where.textContent = `x ${eye[0].toFixed(0)}  z ${eye[2].toFixed(0)}  height ${above.toFixed(0)} m  looking ${(((heading / RAD) % 360 + 360) % 360).toFixed(0)}°  (metres east and south of Piazza Martiri)`
+  // The sunlight map is centred on the camera, not on what it looks at, and its matrix is kept with the map it was drawn
+  // for: turning round changes nothing, and the shadows are redrawn only after moving some way or changing the hour.
+  const focus = [eye[0], ground(eye[0], eye[2]), eye[2]]
+  const reach = clamp(above * 2.2 + 800, 900, 1900)
+  if (!shadowMatrix || hypot(focus[0] - shadowAt[0], focus[2] - shadowAt[1]) > reach * .15 || abs(reach - shadowAt[2]) > reach * .2) dirtyShadow = true
+  if (dirtyShadow) {
+    const sr = normalize(cross([0, 1, 0], A.sunDir)), su = cross(A.sunDir, sr)
+    shadowMatrix = multiply(ortho(reach, 2500, 6500), viewMatrix(focus.map((v, i) => v + A.sunDir[i] * 4500), sr, su, A.sunDir.map(v => -v)))
+    shadowAt[0] = focus[0]; shadowAt[1] = focus[2]; shadowAt[2] = reach
+  }
+  const shadowMat = shadowMatrix
+  const U = {
+    ...A, viewProj, shadowMat, eye, time, curveK: 6.9e-8, camRight: right, camUp: up, camForward: forward, lens: [tan * aspect, tan],
+    pixel: [width / 2, height / (2 * tan)], viewport: [width, height], localRect: [LX0, LZ0, LX1, LZ1], centreRect: CENTRE, piazzaRect: PIAZZA, piazzaPos: [2, 10], treeDetail: 0, farRect: FAR, cloudCover: .47
+  }
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.depthMask(true)
+  if (dirtyShadow && A.shadowOn) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowTarget); gl.viewport(0, 0, SHADOW, SHADOW)
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4)
+    const S = { ...U, viewProj: shadowMat, curveK: 0 }
+    use(cityDepth, S); gl.bindVertexArray(cityMesh.vao); gl.drawElements(gl.TRIANGLES, cityMesh.count, gl.UNSIGNED_INT, 0)
+    use(treeDepth, S); for (const m of treeMeshes) { gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, m.instances) }
+    gl.disable(gl.POLYGON_OFFSET_FILL)
+    dirtyShadow = false
+  }
+  traffic(dt)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget); gl.viewport(0, 0, width, height)
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+  use(terrainPass, U); gl.bindVertexArray(terrainMesh.vao); gl.drawElements(gl.TRIANGLES, terrainMesh.count, gl.UNSIGNED_INT, 0)
+  use(riverPass, U); gl.bindVertexArray(riverMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, riverMesh.count)
+  use(cityPass, U); gl.bindVertexArray(cityMesh.vao); gl.drawElements(gl.TRIANGLES, cityMesh.count, gl.UNSIGNED_INT, 0)
+  use(signPass, U); gl.bindVertexArray(signMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, signMesh.count)
+  for (const m of treeMeshes) { use(treePass, { ...U, treeDetail: m.detail }); gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, m.instances) }
+  use(boxPass, U); gl.bindVertexArray(unitCube.vao)
+  gl.bindBuffer(gl.ARRAY_BUFFER, unitCube.instances); gl.bufferSubData(gl.ARRAY_BUFFER, 0, boxData.subarray(0, boxCount * BOX))
+  gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, boxCount)
+  use(skyPass, U); screen()
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false)
+  use(spritePass, U)
+  gl.bindVertexArray(lampBatch.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lampCount)
+  gl.bindVertexArray(lightBatch.vao)
+  gl.bindBuffer(gl.ARRAY_BUFFER, lightBatch.instances); gl.bufferSubData(gl.ARRAY_BUFFER, 0, lightData.subarray(0, lightCount * SPRITE))
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lightCount)
+  gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST)
+  // resolve, bloom, tone map
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sceneTarget); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolveTarget)
+  gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+  gl.viewport(0, 0, bw, bh)
+  gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, sceneTex)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA); use(brightPass, { ...U, texel: [1 / width, 1 / height] }); screen()
+  for (let i = 0; i < 2; i++) {
+    gl.bindTexture(gl.TEXTURE_2D, bloomTexA); gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB); use(blurPass, { ...U, texel: [(1 + i) / bw, 0] }); screen()
+    gl.bindTexture(gl.TEXTURE_2D, bloomTexB); gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA); use(blurPass, { ...U, texel: [0, (1 + i) / bh] }); screen()
+  }
+  gl.bindTexture(gl.TEXTURE_2D, sceneTex)
+  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, bloomTexA)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, width, height)
+  use(finalPass, U); screen()
+}
+// Slow machines get a lower internal resolution instead of a low frame rate.
+let slow = 0, frames = 0
+function frame(now) {
+  const dt = now - last
+  render(now)
+  if (++frames > 20 && dt > 45 && dt < 1000) { if (++slow > 25 && renderScale > .5) { renderScale *= .8; slow = 0 } } else slow = max(0, slow - 1)
+  if (!still) requestAnimationFrame(frame)
+}
+const still = location.hash.includes('still')
+Object.assign(window, { scene: { render, views, slider, nextView, set(v, dusk, t = 0) { view = v; yaw = pitch = 0; zoom = 1; blend = 1; slider.value = dusk; dirtyShadow = true; time = t }, look(y, p, z = 1) { yaw = y; pitch = p; zoom = z; dirtyShadow = true },
+  centreCanvas, groundCanvas, piazzaCanvas, riverSpot, bridges, river, neon, streams, roads, footprints, railway, head, ground, train, get stationAt() { return stationAt },
+  stats: { triangles: (cityMesh.count + terrainMesh.count) / 3, trees: treeCount, nearTrees: nearTrees.length / 7, signs: head.signs.length, lamps: lampCount, cars: cars.length } } })
+loading.classList.add('done')
+showControls()
+requestAnimationFrame(frame)
+</script>
+</html>

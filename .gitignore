@@ -1,0 +1,6 @@
+# Source data is downloaded, not stored here (see README)
+data/
+photos/
+.DS_Store
+__pycache__/
+build/head.json
