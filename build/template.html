@@ -169,7 +169,7 @@ float shadow(vec3 p, vec3 n) {
   if (shadowOn < .5 || min(e.x, e.y) < 0. || q.z > 1.) return 1.;
   float r = 0.;
   for (int i = 0; i < 4; i++) r += texture(shadowMap, vec3(q.xy + (vec2(float(i & 1), float(i >> 1)) - .5) * (1.6 / 4096.), q.z - .00012));
-  return mix(1., r * .25, smoothstep(0., .04, min(e.x, e.y)));
+  return mix(1., r * .25, 1. - smoothstep(.6, .97, length(q.xy * 2. - 1.)));
 }
 `
 const terrainVertex = `
@@ -552,7 +552,7 @@ void main() {
   lit += alb * lampCol * lampOn * (texture(lightTex, luv).r * lampReach * 1.5 + flood * (.55 + .45 * max(n.y * .2 + .8, 0.)));
   if (indoor > 0.) lit = alb * (ambCol * 1.9 * indoor + sunCol * .3 * indoor * max(sunDir.y, 0.) + lampCol * lampOn * .32);
   vec3 r = reflect(-V, n);
-  lit += spec * (skyBase(r) * (.06 + .5 * pow(1. - max(dot(n, V), 0.), 4.)) + sunCol * sh * pow(max(dot(r, sunDir), 0.), 90.) * 1.5);
+  lit += spec * (skyBase(r) * (.06 + .5 * pow(1. - max(dot(n, V), 0.), 4.)) + sunCol * sh * pow(max(dot(r, sunDir), 0.), 260.) * .45);
   color = vec4(applyFog(lit + emit, wp), 1.);
 }
 `
@@ -1333,7 +1333,7 @@ function paint(width, height, x0, z0, x1, z1, level) {
   if (cover.length) {
     eachCover(x0, z0, x1, z1, (k, i, shape) => {
       shape(g)
-      g.fillStyle = k === 29 ? fieldColor[floor(hash(i * 7 + 3) * fieldColor.length)] : level === 2 && (k === 20 || k === 23) ? cobbles : coverColor[k]
+      g.fillStyle = k === 29 ? fieldColor[floor(hash(i * 7 + 3) * fieldColor.length)] : level === 2 && (k === 20 || k === 23 || k === 25 || k === 26 || k === 37) ? cobbles : coverColor[k]
       g.fill('evenodd')
       if (k === 20 || k === 22 || k === 23) { g.strokeStyle = '#8f8c84'; g.lineWidth = level ? .35 : .9; g.stroke() }
     })
@@ -1600,7 +1600,7 @@ if (head.oratorio) {
     const t = atan2(nz, nx) + k * .5
     block(dx + cos(t) * (R - .02), dz + sin(t) * (R - .02), y + H * .64, y + H + .5, .07, .36, t, 5, 5, 0, 0)
   }
-  const [tx, tz, tw] = o.tower, th = 20.5
+  const [tx, tz, t0] = o.tower, tw = t0 + .3, th = 20.5
   block(tx, tz, y - 1, y + th, tw, tw, ang, 5, 12, 0, 0)
   for (let k = 0; k < 4; k++) {
     const t = ang + k * PI / 2, px = tx + cos(t) * (tw - .02), pz = tz + sin(t) * (tw - .02)
@@ -1639,7 +1639,7 @@ const venues = head.venues || [], people = [], bulbs = []
     block(...at(.05, 0), y, y + 3.05, .05, 3.5, turn, 5, front, 0, 0)
     for (const sd of [-2.05, 2.05]) block(...at(.09, sd), y + .75, y + 2.5, .05, 1.1, turn, 5, 18, 0, 0)
     block(...at(.09, 0), y + .02, y + 2.35, .05, .55, turn, 5, door, 0, 0)
-    block(...at(.1, 0), y + 1.1, y + 2.2, .05, .38, turn, 5, 18, 0, 0)
+    block(...at(.14, 0), y + 1.1, y + 2.2, .05, .38, turn, 5, 18, 0, 0)
     if (k !== 'alibaba') block(...at(1.0, 0), y + 2.78, y + 2.86, .95, 3.5, turn, 5, shade, 0, 0)
     for (const sd of [-3.3, 3.3]) { block(...at(.45, sd), y, y + .55, .22, .22, turn, 5, 17, 0, 0); block(...at(.45, sd), y + .55, y + 1.15, .3, .3, turn, 5, 21, 0, 0) }
     // tables or barrels on the pavement, each with people round it
@@ -1927,7 +1927,7 @@ for (const [at, off, white] of [[-10, 4.6, 0], [-19, -5.2, 1], [-34, 5.4, 0], [1
   herons.push({ d: riverAt + at, off, white, phase: random() * 60 })
 }
 const BOX = 11, SPRITE = 8
-const boxData = new Float32Array((cars.length * 2 + 4 + ducks.length * 4 + herons.length * 9 + people.length * 10) * BOX), lightData = new Float32Array((cars.length * 4 + 8) * SPRITE)
+const boxData = new Float32Array((cars.length * 2 + 4 + ducks.length * 4 + herons.length * 9 + people.length * 11) * BOX), lightData = new Float32Array((cars.length * 4 + 8) * SPRITE)
 let boxCount = 0, lightCount = 0
 function traffic(dt) {
   const q = {}
@@ -2297,11 +2297,14 @@ function render(now) {
   // The sunlight map is centred on the camera, not on what it looks at, and its matrix is kept with the map it was drawn
   // for: turning round changes nothing, and the shadows are redrawn only after moving some way or changing the hour.
   const focus = [eye[0], ground(eye[0], eye[2]), eye[2]]
-  const reach = clamp(above * 2.2 + 800, 900, 1900)
+  const reach = clamp(above * 3 + 1000, 1100, 3200)
   if (!shadowMatrix || hypot(focus[0] - shadowAt[0], focus[2] - shadowAt[1]) > reach * .15 || abs(reach - shadowAt[2]) > reach * .2) dirtyShadow = true
   if (dirtyShadow) {
     const sr = normalize(cross([0, 1, 0], A.sunDir)), su = cross(A.sunDir, sr)
-    shadowMatrix = multiply(ortho(reach, 2500, 6500), viewMatrix(focus.map((v, i) => v + A.sunDir[i] * 4500), sr, su, A.sunDir.map(v => -v)))
+    // keep the map on a fixed grid of its own texels, so shadow edges do not crawl each time it is redrawn
+    const texel = 2 * reach / SHADOW, snap = axis => { const d = focus[0] * axis[0] + focus[1] * axis[1] + focus[2] * axis[2], e = round(d / texel) * texel - d; for (let i = 0; i < 3; i++) focus[i] += axis[i] * e }
+    snap(sr); snap(su)
+    shadowMatrix = multiply(ortho(reach, 4200 - reach, 4800 + reach), viewMatrix(focus.map((v, i) => v + A.sunDir[i] * 4500), sr, su, A.sunDir.map(v => -v)))
     shadowAt[0] = focus[0]; shadowAt[1] = focus[2]; shadowAt[2] = reach
   }
   const shadowMat = shadowMatrix
