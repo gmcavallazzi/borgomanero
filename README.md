@@ -16,9 +16,6 @@ Open `index.html` in a recent desktop browser (WebGL 2). No server, no libraries
 | Shift | faster |
 | Double-click (double-tap) | go to that spot |
 | C, or the camera button | next view |
-| M | add a pin of your own on the spot under the pointer |
-| L | list the pins; confirm (✓) or dismiss (×) candidates, export or import as a file |
-| V | show or hide the layer of pins |
 | , and . or the slider | time of day |
 | Space | pause |
 | F | fullscreen |
@@ -80,10 +77,3 @@ The Overpass queries used to fetch the three OpenStreetMap files are not include
 
 This repository does not yet state a licence for its own code.
 
-## The layer of pins
-
-`build/findings.json` is baked into the page as a layer of pins that can be switched on and off (V).
-Red pins are buildings visible in the satellite view that are not in the cadastral map of the Agenzia delle Entrate
-(checked by hand). Orange pins are candidates from an automatic comparison of the satellite view with the cadastral map
-over the central 400 × 400 m; they are unverified, several are likely false alarms, and the comparison is only good to
-about 3–5 m. "Not in the cadastral map" says nothing about whether a building was permitted.

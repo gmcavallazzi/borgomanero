@@ -38,23 +38,6 @@
   #hint { position: fixed; left: 3vw; top: 2vh; max-width: 54vw; font-size: 12px; opacity: .8; text-shadow: 0 1px 3px #000; transition: opacity .4s; pointer-events: none }
   #hint.hidden { opacity: 0 }
   #where { position: fixed; left: 3vw; top: 7vh; font: 12px ui-monospace, monospace; background: #0008; padding: 4px 8px; border-radius: 4px }
-  #marks { position: fixed; inset: 0; pointer-events: none; overflow: hidden }
-  .mark { position: absolute; left: 0; top: 0; will-change: transform }
-  .mark b { position: absolute; left: -13px; top: -44px; width: 22px; height: 22px; border-radius: 50%; background: #e5302a; border: 2px solid #fff; color: #fff; font: 700 12px/22px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 5px #000a }
-  .mark.maybe b { background: #f08c00 }
-  .mark.maybe span { display: none }
-  #marklist li.maybe > b { color: #ffb347 }
-  .mark i { position: absolute; left: -1px; top: -20px; width: 2px; height: 20px; background: #fff; box-shadow: 0 0 3px #000 }
-  .mark span { position: absolute; left: 16px; top: -44px; white-space: nowrap; font: 12px/22px system-ui, sans-serif; background: #000a; padding: 0 7px; border-radius: 4px }
-  .mark span:empty { display: none }
-  #marklist { position: fixed; right: 2vw; top: 8vh; width: min(340px, 90vw); max-height: 70vh; overflow: auto; background: #0b1220e6; border: 1px solid #fff3; border-radius: 8px; padding: 10px 12px; font: 13px/1.4 system-ui, sans-serif }
-  #marklist h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600 }
-  #marklist p { margin: 0 0 8px; opacity: .75; font-size: 12px }
-  #marklist li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0 }
-  #marklist ol { margin: 0 0 8px; padding: 0; list-style: none }
-  #marklist li a { flex: 1; cursor: pointer; text-decoration: underline dotted }
-  #marklist li small { opacity: .6; font-family: ui-monospace, monospace }
-  #marklist button { background: #fff2; color: inherit; border: 0; border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer; width: auto; height: auto }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0a1220; font-size: 15px; letter-spacing: .04em; transition: opacity .8s }
   #loading.done { opacity: 0; pointer-events: none }
   @media (max-width: 620px) {
@@ -66,9 +49,7 @@
 </style>
 <canvas aria-label="Borgomanero in three dimensions. Drag to look around, use the keyboard to move, scroll or pinch to zoom."></canvas>
 <div id="loading">Building Borgomanero…</div>
-<div id="hint">Drag to look all round · W A S D or arrow keys to move · Q / E down and up · Shift to go faster · double-click a spot to go there · P shows where you are · M marks the spot under the pointer · L lists the pins · V shows or hides them</div>
-<div id="marks"></div>
-<div id="marklist" hidden></div>
+<div id="hint">Drag to look all round · W A S D or arrow keys to move · Q / E down and up · Shift to go faster · double-click a spot to go there · P shows where you are</div>
 <div id="where" hidden></div>
 <div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · BDTRE 2026 © <a href="https://www.geoportale.piemonte.it/">Regione Piemonte</a> · relief: <a href="https://viewfinderpanoramas.org/">Viewfinder Panoramas</a></div>
 <nav aria-label="Scene controls">
@@ -2220,85 +2201,6 @@ function goTo(clientX, clientY) {
     return
   }
 }
-// ---- Personal marks: spots where what really stands there differs from the records the model is built from.
-// They live in this browser only (and in the file you export); nothing is sent anywhere.
-let marks = []
-try { marks = JSON.parse(localStorage.getItem('borgomanero.marks') || '[]') } catch (e) {}
-// Findings baked into the page: red = a building that stands there but is not in the
-// cadastral map; orange = a candidate from the automatic comparison, still to be confirmed or dismissed.
-const FINDINGS = [{"id": "matteotti-1", "x": -168, "z": 172, "status": "confirmed", "note": "Roof 1: not in the cadastral map (checked 21 Dec 2026)", "at": "2026-12-21"}, {"id": "matteotti-2", "x": -167, "z": 180, "status": "confirmed", "note": "Roof 2: not in the cadastral map (checked 21 Dec 2026)", "at": "2026-12-21"}, {"id": "matteotti-3", "x": -164, "z": 193, "status": "confirmed", "note": "Roof 3: not in the cadastral map (checked 21 Dec 2026)", "at": "2026-12-21"}, {"id": "scan1-1", "x": -16.9, "z": -156.1, "status": "candidate", "note": "Candidate: about 188 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-2", "x": -30.9, "z": 39.1, "status": "candidate", "note": "Candidate: about 169 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets", "at": "2026-12-21"}, {"id": "scan1-3", "x": -6.6, "z": -138.8, "status": "candidate", "note": "Candidate: about 148 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-4", "x": -70.7, "z": 62.1, "status": "candidate", "note": "Candidate: about 130 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets", "at": "2026-12-21"}, {"id": "scan1-5", "x": 33.7, "z": 2.0, "status": "candidate", "note": "Candidate: about 115 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets", "at": "2026-12-21"}, {"id": "scan1-7", "x": -0.8, "z": -6.9, "status": "candidate", "note": "Candidate: about 52 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets", "at": "2026-12-21"}, {"id": "scan1-8", "x": -17.5, "z": 2.8, "status": "candidate", "note": "Candidate: about 45 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets", "at": "2026-12-21"}, {"id": "scan1-9", "x": 160.6, "z": 14.0, "status": "candidate", "note": "Candidate: about 45 m² of roof with no record under it; small roof in the car park", "at": "2026-12-21"}, {"id": "scan1-10", "x": -148.5, "z": 129.2, "status": "candidate", "note": "Candidate: about 45 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-11", "x": -108.7, "z": 0.9, "status": "candidate", "note": "Candidate: about 33 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-14", "x": 170.6, "z": -81.0, "status": "candidate", "note": "Candidate: about 26 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-15", "x": 83.8, "z": -88.3, "status": "candidate", "note": "Candidate: about 19 m² of roof with no record under it; small roof in a courtyard", "at": "2026-12-21"}, {"id": "scan1-17", "x": -53.2, "z": -139.6, "status": "candidate", "note": "Candidate: about 17 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-20", "x": 57.6, "z": -11.4, "status": "candidate", "note": "Candidate: about 16 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-21", "x": -19.1, "z": 78.2, "status": "candidate", "note": "Candidate: about 16 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-22", "x": -101.7, "z": 80.7, "status": "candidate", "note": "Candidate: about 16 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-24", "x": -180.9, "z": -56.8, "status": "candidate", "note": "Candidate: about 14 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-25", "x": 24.9, "z": -172.6, "status": "candidate", "note": "Candidate: about 13 m² of roof with no record under it", "at": "2026-12-21"}, {"id": "scan1-26", "x": 37.3, "z": -70.9, "status": "candidate", "note": "Candidate: about 13 m² of roof with no record under it", "at": "2026-12-21"}]
-try {
-  const seen = JSON.parse(localStorage.getItem('borgomanero.findings') || '[]')
-  for (const f of FINDINGS) if (!seen.includes(f.id)) { marks.push({ x: f.x, z: f.z, note: f.note, status: f.status, at: f.at || '' }); seen.push(f.id) }
-  localStorage.setItem('borgomanero.findings', JSON.stringify(seen)); localStorage.setItem('borgomanero.marks', JSON.stringify(marks))
-} catch (e) { if (!marks.length) marks = FINDINGS.map(f => ({ x: f.x, z: f.z, note: f.note, status: f.status, at: f.at || '' })) }
-const marksEl = document.querySelector('#marks'), listEl = document.querySelector('#marklist')
-let pointerAt = [innerWidth / 2, innerHeight / 2]
-// The pins are a layer: V (or the tick box in the list) shows or hides them. The choice is remembered.
-let showPins = true
-try { showPins = localStorage.getItem('borgomanero.pins') !== 'off' } catch (e) {}
-function setPins(on) { showPins = on; marksEl.hidden = !on; try { localStorage.setItem('borgomanero.pins', on ? 'on' : 'off') } catch (e) {} drawMarks() }
-addEventListener('pointermove', e => { pointerAt = [e.clientX, e.clientY] })
-function spotAt(clientX, clientY) {
-  if (!camera) return null
-  const { eye, forward, right, up, tan, aspect } = camera, sx = (clientX / canvas.clientWidth * 2 - 1) * tan * aspect, sy = (1 - clientY / canvas.clientHeight * 2) * tan
-  const d = normalize([0, 1, 2].map(i => forward[i] + right[i] * sx + up[i] * sy))
-  for (let t = 2, step = .5; t < 6000; t += step, step *= 1.02) {
-    const x = eye[0] + d[0] * t, z = eye[2] + d[2] * t
-    if (eye[1] + d[1] * t <= floorAt(x, z)) return [x, z]
-  }
-  return null
-}
-function el(tag, text, on) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (on) e.onclick = on; return e }
-function flyTo(m) {
-  const f = camera ? camera.forward : [0, 0, -1], l = Math.hypot(f[0], f[2]) || 1, now = pose()
-  from = current.slice(); blend = 0
-  move = [move[0] + m.x - f[0] / l * 70 - now[0], move[1] + floorAt(m.x, m.z) + 45 - now[1], move[2] + m.z - f[2] / l * 70 - now[2]]
-}
-function drawMarks() {
-  marksEl.replaceChildren(...marks.map((m, i) => { const d = el('div'); d.className = 'mark' + (m.status === 'candidate' ? ' maybe' : ''); d.append(el('i'), el('b', i + 1), el('span', m.note)); return d }))
-  const list = el('ol')
-  marks.forEach((m, i) => {
-    const li = el('li')
-    if (m.status === 'candidate') li.className = 'maybe'
-    li.append(el('b', i + 1), el('a', m.note || '(no note)', () => flyTo(m)), el('small', `${m.x.toFixed(0)}, ${m.z.toFixed(0)}`),
-      ...(m.status === 'candidate' ? [el('button', '✓', () => { m.status = 'confirmed'; saveMarks() })] : []),
-      el('button', '✎', () => { const n = prompt('Note for mark ' + (i + 1), m.note); if (n != null) { m.note = n; saveMarks() } }),
-      el('button', '×', () => { if (confirm('Remove mark ' + (i + 1) + '?')) { marks.splice(i, 1); saveMarks() } }))
-    list.append(li)
-  })
-  const pick = el('input'); pick.type = 'file'; pick.accept = '.json,application/json'; pick.hidden = true
-  pick.onchange = async () => {
-    try {
-      const add = JSON.parse(await pick.files[0].text())
-      for (const m of add) if (isFinite(m.x) && isFinite(m.z) && !marks.some(q => Math.hypot(q.x - m.x, q.z - m.z) < .5)) marks.push({ x: +m.x, z: +m.z, note: String(m.note || ''), status: m.status === 'candidate' ? 'candidate' : 'confirmed', at: m.at || '' })
-      saveMarks()
-    } catch (e) { alert('That file could not be read as a list of marks.') }
-  }
-  const save = el('button', 'Export', () => {
-    const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(marks, null, 1)], { type: 'application/json' })); a.download = 'borgomanero-marks.json'; a.click(); URL.revokeObjectURL(a.href)
-  })
-  const tick = el('input'); tick.type = 'checkbox'; tick.checked = showPins; tick.style.cssText = 'width:auto;margin:0 6px 0 0'; tick.onchange = () => setPins(tick.checked)
-  const layer = el('label'); layer.style.cssText = 'display:flex;align-items:center;margin:0 0 8px;cursor:pointer'; layer.append(tick, 'Show the pins on the map (V)')
-  const bar = el('div'); bar.style.cssText = 'display:flex;gap:8px'; bar.append(save, el('button', 'Import', () => pick.click()), pick)
-  listEl.replaceChildren(el('h2', `Your marks (${marks.length})`), el('p', 'Red: a building that is not in the records. Orange: a candidate to check; ✓ confirms it, × dismisses it. Point at a spot and press M to add your own. Your changes are kept in this browser only; Export saves them to a file.'), layer, list, bar)
-}
-function saveMarks() { try { localStorage.setItem('borgomanero.marks', JSON.stringify(marks)) } catch (e) {} drawMarks() }
-function addMark(x, z, note = '') { marks.push({ x: +x.toFixed(1), z: +z.toFixed(1), note, at: new Date().toISOString().slice(0, 10) }); saveMarks() }
-function placeMarks() {
-  if (!camera || !marks.length || !showPins) return
-  const { eye, forward, right, up, tan, aspect } = camera, w = canvas.clientWidth, h = canvas.clientHeight
-  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-  marks.forEach((m, i) => {
-    const e = marksEl.children[i]; if (!e) return
-    const v = [m.x - eye[0], floorAt(m.x, m.z) - eye[1], m.z - eye[2]], zc = dot3(v, forward)
-    if (zc < 1) { e.style.display = 'none'; return }
-    e.style.display = ''
-    e.style.transform = `translate(${((dot3(v, right) / (zc * tan * aspect) * .5 + .5) * w).toFixed(1)}px,${((.5 - dot3(v, up) / (zc * tan) * .5) * h).toFixed(1)}px)`
-  })
-}
-marksEl.hidden = !showPins
-drawMarks()
 let current = pose()
 function nextView(step = 1) {
   from = current.slice(); from[3] += yaw; from[4] += pitch; from[5] *= zoom
@@ -2321,12 +2223,6 @@ addEventListener('keydown', e => {
   else if (e.key === ' ') { e.preventDefault(); togglePause() }
   else if (e.key === 'f' || e.key === 'F') fullscreen()
   else if (e.key === 'p' || e.key === 'P') where.hidden = !where.hidden
-  else if (e.key === 'l' || e.key === 'L') listEl.hidden = !listEl.hidden
-  else if (e.key === 'v' || e.key === 'V') setPins(!showPins)
-  else if (e.key === 'm' || e.key === 'M') {
-    const at = spotAt(pointerAt[0], pointerAt[1])
-    if (at) { held.clear(); const note = prompt('What is here that the records do not show? (a short note)', ''); if (note != null) { addMark(at[0], at[1], note); listEl.hidden = false } }
-  }
   else if (e.key === '.') { slider.value = +slider.value + 20; dirtyShadow = true }
   else if (e.key === ',') { slider.value = +slider.value - 20; dirtyShadow = true }
   else { held.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); if (e.key.startsWith('Arrow')) e.preventDefault() }
@@ -2403,7 +2299,6 @@ function render(now) {
   const aspect = width / height, tan = Math.tan(fov / 2)
   const viewProj = multiply(perspective(fov, aspect, near, 420000), viewMatrix(eye, right, up, forward))
   camera = { eye, forward, right, up, tan, aspect }
-  placeMarks()
   if (!where.hidden) where.textContent = `x ${eye[0].toFixed(0)}  z ${eye[2].toFixed(0)}  height ${above.toFixed(0)} m  looking ${(((heading / RAD) % 360 + 360) % 360).toFixed(0)}°  (metres east and south of Piazza Martiri)`
   // The sunlight map is centred on the camera, not on what it looks at, and its matrix is kept with the map it was drawn
   // for: turning round changes nothing, and the shadows are redrawn only after moving some way or changing the hour.
@@ -2478,7 +2373,7 @@ function frame(now) {
 }
 const still = location.hash.includes('still')
 Object.assign(window, { scene: { render, views, slider, nextView, set(v, dusk, t = 0) { view = v; yaw = pitch = 0; zoom = 1; blend = 1; slider.value = dusk; dirtyShadow = true; time = t }, look(y, p, z = 1) { yaw = y; pitch = p; zoom = z; dirtyShadow = true },
-  addMark, spotAt, get marks() { return marks }, centreCanvas, groundCanvas, piazzaCanvas, riverSpot, bridges, river, neon, streams, roads, footprints, railway, head, ground, train, get stationAt() { return stationAt },
+  centreCanvas, groundCanvas, piazzaCanvas, riverSpot, bridges, river, neon, streams, roads, footprints, railway, head, ground, train, get stationAt() { return stationAt },
   stats: { triangles: (cityMesh.count + terrainMesh.count) / 3, trees: treeCount, nearTrees: nearTrees.length / 7, signs: head.signs.length, lamps: lampCount, cars: cars.length } } })
 loading.classList.add('done')
 showControls()
