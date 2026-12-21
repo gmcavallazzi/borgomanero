@@ -2,7 +2,7 @@
 """Turn the OpenStreetMap extracts in ../data into one compact binary blob for the page."""
 import json, math, zlib, base64, collections, sys, os, sqlite3
 import numpy as np
-from shapely.geometry import Polygon, LineString, MultiPolygon, box
+from shapely.geometry import Polygon, LineString, MultiPolygon, Point, box
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, unary_union
 import shapely
@@ -373,25 +373,53 @@ def roof_mesh(p, flat, typ):
     tri(shapes[-1], len(shapes) - 1, len(shapes) - 1, None)
     return levels, verts, ring_ids, tris
 
-bH, bV, bL, bT, bT2 = [], [], [], [], []
-nb = ntri = 0
-for b in B:
+def roofable(b):
+    """The footprint with its roof mesh. A footprint that touches itself (two corners on the same spot) cannot be meshed
+    as it is: open it by a few centimetres, which may split it into pieces, rather than lose the building."""
     p = b['poly']
-    try: levels, verts, ring_ids, tris = roof_mesh(p, b['flat'], b['typ'])
-    except Exception as ex:
-        print('roof failed', b['id'], ex); continue
-    if not tris: continue
-    order = [i for r in ring_ids for i in r]          # ring vertices come first, in ring order
-    if order != list(range(len(order))): continue
-    x0, z0 = verts[0][0], verts[0][1]
-    big = len(verts) > 255
-    pitch = 0 if b['flat'] else (.52 if b['typ'] == 4 else .34 + .1 * rnd(b['id'], 3))
-    bH += [x0, z0, b['typ'] | (8 if b['old'] else 0) | (16 if big else 0) | (32 if b['style'] else 0), int(b['h'] * 10), int(pitch * 100), b['style'] or (h32(b['id']) & 0x7fff),
-           len(levels)] + [int(d * 100) for d in levels] + [len(ring_ids)] + [len(r) for r in ring_ids] + [len(verts), len(tris)]
-    for x, z, l in verts: bV += [x - x0, z - z0]; bL.append(l)
-    (bT2 if big else bT).extend(i for t3 in tris for i in t3)
-    nb += 1; ntri += len(tris)
-print('buildings', nb, 'of', len(B), 'roof verts', len(bL), 'roof tris', ntri, 'big', len(bT2) // 3)
+    for fix in (0, .13, .3, .6):
+        parts = [p] if not fix else [orient(q.simplify(.05), 1.0) for q in polys_of(p.buffer(-fix, join_style=2, mitre_limit=2.2).buffer(fix, join_style=2, mitre_limit=2.2)) if q.area > 6]
+        out = []
+        for q in parts:
+            try: m = roof_mesh(q, b['flat'], b['typ'])
+            except Exception: out = None; break
+            if not m[3] or [i for r in m[2] for i in r] != list(range(sum(len(r) for r in m[2]))): out = None; break
+            out.append((q, m))
+        if out: return out
+    # a courtyard that touches the outer wall at one corner: notch that corner so the two rings no longer meet
+    seen, dup = set(), []
+    for r in [p.exterior] + list(p.interiors):
+        for x, z in list(r.coords)[:-1]:
+            k = (round(x * 8), round(z * 8))
+            if k in seen: dup.append(Point(x, z).buffer(.35, cap_style=3))
+            seen.add(k)
+    if dup:
+        out = []
+        for q in polys_of(p.difference(unary_union(dup))):
+            if q.area < 6: continue
+            q = orient(q.simplify(.2), 1.0)
+            try: m = roof_mesh(q, b['flat'], b['typ'])
+            except Exception: return []
+            if not m[3] or [i for r in m[2] for i in r] != list(range(sum(len(r) for r in m[2]))): return []
+            out.append((q, m))
+        return out
+    return []
+
+bH, bV, bL, bT, bT2 = [], [], [], [], []
+nb = ntri = lost = 0
+for b in B:
+  made = roofable(b)
+  if not made: lost += 1
+  for p, (levels, verts, ring_ids, tris) in made:
+      x0, z0 = verts[0][0], verts[0][1]
+      big = len(verts) > 255
+      pitch = 0 if b['flat'] else (.52 if b['typ'] == 4 else .34 + .1 * rnd(b['id'], 3))
+      bH += [x0, z0, b['typ'] | (8 if b['old'] else 0) | (16 if big else 0) | (32 if b['style'] else 0), int(b['h'] * 10), int(pitch * 100), b['style'] or (h32(b['id']) & 0x7fff),
+             len(levels)] + [int(d * 100) for d in levels] + [len(ring_ids)] + [len(r) for r in ring_ids] + [len(verts), len(tris)]
+      for x, z, l in verts: bV += [x - x0, z - z0]; bL.append(l)
+      (bT2 if big else bT).extend(i for t3 in tris for i in t3)
+      nb += 1; ntri += len(tris)
+print('buildings', nb, 'of', len(B), 'lost', lost, 'roof verts', len(bL), 'roof tris', ntri, 'big', len(bT2) // 3)
 
 tw = []
 for b in towers:
