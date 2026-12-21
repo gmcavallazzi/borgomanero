@@ -325,6 +325,12 @@ oratorio = dict(p=[-337.7, -32.2, -331.8, -21.7], tower=[-335.05, -17.3, 2.1], h
 gil = dict(x=-313.6, z=189.8, r=4.75, h=8.0)                  # the round stair tower at the east tip of the footprint
 bosco = box_of(dress(-476.8, -217.4, 15)[0]['poly'], 16.0) if dress(-476.8, -217.4, 15) else None
 
+# Corrections from the owner, who knows the town: records of buildings that no longer stand.
+GONE = [(-186.0, 212.0, 'Viale Marconi: an open car park; the survey still lists a long minor building here')]
+for gx, gz, why in GONE:
+    n = len(B); B = [b for b in B if not b['poly'].contains(Point(gx, gz))]
+    print('removed', n - len(B), 'building at', gx, gz, '-', why)
+
 def roof_mesh(p, flat, typ):
     """Stacked insets of the footprint approximate the straight-skeleton (hip) roof."""
     levels = []

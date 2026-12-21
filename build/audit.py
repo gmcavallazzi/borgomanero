@@ -1,8 +1,10 @@
 # Cell-by-cell comparison of the raw records with the buildings that end up in the model.
-# Run from build/:  python3 audit.py [half-size m] [cell m]   -> audit.json
+# Run from build/:  python3 audit.py [half-size m] [cell m] [centre x] [centre z]   -> audit.json
 import sys, json, math, io, contextlib, collections
 HALF = float(sys.argv[1]) if len(sys.argv) > 1 else 100.
 CELL = float(sys.argv[2]) if len(sys.argv) > 2 else 5.
+CX = float(sys.argv[3]) if len(sys.argv) > 3 else 0.
+CZ = float(sys.argv[4]) if len(sys.argv) > 4 else 0.
 src = open('prep.py').read()
 head = src[:src.index('bH, bV, bL, bT, bT2 = [], [], [], [], []')]
 ns = {'__name__': 'prep'}
@@ -12,7 +14,7 @@ import shapely
 from shapely.geometry import box
 from shapely.ops import unary_union
 B, towers, osmB, read, polys_of, roof_mesh, rnd, con = (ns[k] for k in ('B', 'towers', 'osmB', 'read', 'polys_of', 'roof_mesh', 'rnd', 'con'))
-win = box(-HALF - 30, -HALF - 30, HALF + 30, HALF + 30)
+win = box(CX - HALF - 30, CZ - HALF - 30, CX + HALF + 30, CZ + HALF + 30)
 
 # ---- raw records
 vols = []
@@ -54,7 +56,7 @@ def cover(items, t, c):
 n = int(round(2 * HALF / CELL)); cells = []
 for j in range(n):
     for i in range(n):
-        x0, z0 = -HALF + i * CELL, -HALF + j * CELL
+        x0, z0 = CX - HALF + i * CELL, CZ - HALF + j * CELL
         c = box(x0, z0, x0 + CELL, z0 + CELL)
         fv, v = cover(vols, T['vols'], c); fm, m = cover(mins, T['mins'], c); fo, o = cover(osm, T['osm'], c)
         fM, M = cover(model, T['model'], c); ft, t = cover(tw, T['tw'], c); fd, d = cover(dropped, T['dropped'], c)
@@ -68,9 +70,9 @@ for j in range(n):
             mh=M and round(M['h'], 1), ridge=M and round(M['ridge'], 1), typ=M and M['typ'], style=M and M['style'],
             oh=o and round(o['h'], 1), otag=o and {k: o['t'][k] for k in ('height', 'building:levels', 'name', 'building') if k in o['t']},
             why=d and d['why']))
-inwin = box(-HALF, -HALF, HALF, HALF)
+inwin = box(CX - HALF, CZ - HALF, CX + HALF, CZ + HALF)
 def ring(p): return [[round(x, 2), round(z, 2)] for x, z in p.exterior.coords]
-out = dict(half=HALF, cell=CELL, n=n, cells=cells,
+out = dict(half=HALF, cell=CELL, cx=CX, cz=CZ, n=n, cells=cells,
     vols=[dict(r=[ring(q) for q in polys_of(v['poly'])], av=v['av'], qe=v['qe'], por=v['por'], acq=v['acq'], agg=v['agg'], modo=v['modo'], sc=v['sc']) for v in vols],
     mins=[dict(r=[ring(q) for q in polys_of(v['poly'])], ty=v['ty']) for v in mins],
     osm=[dict(r=ring(v['poly']), h=v['h'], t=v['t']) for v in osm],

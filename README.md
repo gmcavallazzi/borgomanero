@@ -16,6 +16,8 @@ Open `index.html` in a recent desktop browser (WebGL 2). No server, no libraries
 | Shift | faster |
 | Double-click (double-tap) | go to that spot |
 | C, or the camera button | next view |
+| M | mark the spot under the pointer with a note (kept in your browser only) |
+| L | list your marks; export or import them as a file |
 | , and . or the slider | time of day |
 | Space | pause |
 | F | fullscreen |
