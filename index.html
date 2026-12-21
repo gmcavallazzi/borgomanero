@@ -41,6 +41,9 @@
   #marks { position: fixed; inset: 0; pointer-events: none; overflow: hidden }
   .mark { position: absolute; left: 0; top: 0; will-change: transform }
   .mark b { position: absolute; left: -13px; top: -44px; width: 22px; height: 22px; border-radius: 50%; background: #e5302a; border: 2px solid #fff; color: #fff; font: 700 12px/22px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 5px #000a }
+  .mark.maybe b { background: #f08c00 }
+  .mark.maybe span { display: none }
+  #marklist li.maybe > b { color: #ffb347 }
   .mark i { position: absolute; left: -1px; top: -20px; width: 2px; height: 20px; background: #fff; box-shadow: 0 0 3px #000 }
   .mark span { position: absolute; left: 16px; top: -44px; white-space: nowrap; font: 12px/22px system-ui, sans-serif; background: #000a; padding: 0 7px; border-radius: 4px }
   .mark span:empty { display: none }
@@ -2221,6 +2224,14 @@ function goTo(clientX, clientY) {
 // They live in this browser only (and in the file you export); nothing is sent anywhere.
 let marks = []
 try { marks = JSON.parse(localStorage.getItem('borgomanero.marks') || '[]') } catch (e) {}
+// Findings baked into this copy of the page (none in the public one): red = a building that stands there but is not in the
+// cadastral map; orange = a candidate from the automatic comparison, still to be confirmed or dismissed.
+const FINDINGS = /*FINDINGS*/[]
+try {
+  const seen = JSON.parse(localStorage.getItem('borgomanero.findings') || '[]')
+  for (const f of FINDINGS) if (!seen.includes(f.id)) { marks.push({ x: f.x, z: f.z, note: f.note, status: f.status, at: f.at || '' }); seen.push(f.id) }
+  localStorage.setItem('borgomanero.findings', JSON.stringify(seen)); localStorage.setItem('borgomanero.marks', JSON.stringify(marks))
+} catch (e) { if (!marks.length) marks = FINDINGS.map(f => ({ x: f.x, z: f.z, note: f.note, status: f.status, at: f.at || '' })) }
 const marksEl = document.querySelector('#marks'), listEl = document.querySelector('#marklist')
 let pointerAt = [innerWidth / 2, innerHeight / 2]
 addEventListener('pointermove', e => { pointerAt = [e.clientX, e.clientY] })
@@ -2241,11 +2252,13 @@ function flyTo(m) {
   move = [move[0] + m.x - f[0] / l * 70 - now[0], move[1] + floorAt(m.x, m.z) + 45 - now[1], move[2] + m.z - f[2] / l * 70 - now[2]]
 }
 function drawMarks() {
-  marksEl.replaceChildren(...marks.map((m, i) => { const d = el('div'); d.className = 'mark'; d.append(el('i'), el('b', i + 1), el('span', m.note)); return d }))
+  marksEl.replaceChildren(...marks.map((m, i) => { const d = el('div'); d.className = 'mark' + (m.status === 'candidate' ? ' maybe' : ''); d.append(el('i'), el('b', i + 1), el('span', m.note)); return d }))
   const list = el('ol')
   marks.forEach((m, i) => {
     const li = el('li')
+    if (m.status === 'candidate') li.className = 'maybe'
     li.append(el('b', i + 1), el('a', m.note || '(no note)', () => flyTo(m)), el('small', `${m.x.toFixed(0)}, ${m.z.toFixed(0)}`),
+      ...(m.status === 'candidate' ? [el('button', '✓', () => { m.status = 'confirmed'; saveMarks() })] : []),
       el('button', '✎', () => { const n = prompt('Note for mark ' + (i + 1), m.note); if (n != null) { m.note = n; saveMarks() } }),
       el('button', '×', () => { if (confirm('Remove mark ' + (i + 1) + '?')) { marks.splice(i, 1); saveMarks() } }))
     list.append(li)
@@ -2254,7 +2267,7 @@ function drawMarks() {
   pick.onchange = async () => {
     try {
       const add = JSON.parse(await pick.files[0].text())
-      for (const m of add) if (isFinite(m.x) && isFinite(m.z) && !marks.some(q => Math.hypot(q.x - m.x, q.z - m.z) < .5)) marks.push({ x: +m.x, z: +m.z, note: String(m.note || ''), at: m.at || '' })
+      for (const m of add) if (isFinite(m.x) && isFinite(m.z) && !marks.some(q => Math.hypot(q.x - m.x, q.z - m.z) < .5)) marks.push({ x: +m.x, z: +m.z, note: String(m.note || ''), status: m.status === 'candidate' ? 'candidate' : 'confirmed', at: m.at || '' })
       saveMarks()
     } catch (e) { alert('That file could not be read as a list of marks.') }
   }
@@ -2262,7 +2275,7 @@ function drawMarks() {
     const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(marks, null, 1)], { type: 'application/json' })); a.download = 'borgomanero-marks.json'; a.click(); URL.revokeObjectURL(a.href)
   })
   const bar = el('div'); bar.style.cssText = 'display:flex;gap:8px'; bar.append(save, el('button', 'Import', () => pick.click()), pick)
-  listEl.replaceChildren(el('h2', `Your marks (${marks.length})`), el('p', 'Point at a spot and press M to mark it. Marks are kept in this browser only; Export saves them to a file.'), list, bar)
+  listEl.replaceChildren(el('h2', `Your marks (${marks.length})`), el('p', 'Red: a building that is not in the records. Orange: a candidate to check; ✓ confirms it, × dismisses it. Point at a spot and press M to add your own. Kept in this browser only; Export saves them to a file.'), list, bar)
 }
 function saveMarks() { try { localStorage.setItem('borgomanero.marks', JSON.stringify(marks)) } catch (e) {} drawMarks() }
 function addMark(x, z, note = '') { marks.push({ x: +x.toFixed(1), z: +z.toFixed(1), note, at: new Date().toISOString().slice(0, 10) }); saveMarks() }
