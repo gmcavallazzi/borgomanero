@@ -66,7 +66,7 @@
 </style>
 <canvas aria-label="Borgomanero in three dimensions. Drag to look around, use the keyboard to move, scroll or pinch to zoom."></canvas>
 <div id="loading">Building Borgomanero…</div>
-<div id="hint">Drag to look all round · W A S D or arrow keys to move · Q / E down and up · Shift to go faster · double-click a spot to go there · P shows where you are · M marks the spot under the pointer · L lists your marks</div>
+<div id="hint">Drag to look all round · W A S D or arrow keys to move · Q / E down and up · Shift to go faster · double-click a spot to go there · P shows where you are · M marks the spot under the pointer · L lists the pins · V shows or hides them</div>
 <div id="marks"></div>
 <div id="marklist" hidden></div>
 <div id="where" hidden></div>
@@ -2224,7 +2224,7 @@ function goTo(clientX, clientY) {
 // They live in this browser only (and in the file you export); nothing is sent anywhere.
 let marks = []
 try { marks = JSON.parse(localStorage.getItem('borgomanero.marks') || '[]') } catch (e) {}
-// Findings baked into this copy of the page (none in the public one): red = a building that stands there but is not in the
+// Findings baked into the page: red = a building that stands there but is not in the
 // cadastral map; orange = a candidate from the automatic comparison, still to be confirmed or dismissed.
 const FINDINGS = /*FINDINGS*/[]
 try {
@@ -2234,6 +2234,10 @@ try {
 } catch (e) { if (!marks.length) marks = FINDINGS.map(f => ({ x: f.x, z: f.z, note: f.note, status: f.status, at: f.at || '' })) }
 const marksEl = document.querySelector('#marks'), listEl = document.querySelector('#marklist')
 let pointerAt = [innerWidth / 2, innerHeight / 2]
+// The pins are a layer: V (or the tick box in the list) shows or hides them. The choice is remembered.
+let showPins = true
+try { showPins = localStorage.getItem('borgomanero.pins') !== 'off' } catch (e) {}
+function setPins(on) { showPins = on; marksEl.hidden = !on; try { localStorage.setItem('borgomanero.pins', on ? 'on' : 'off') } catch (e) {} drawMarks() }
 addEventListener('pointermove', e => { pointerAt = [e.clientX, e.clientY] })
 function spotAt(clientX, clientY) {
   if (!camera) return null
@@ -2274,13 +2278,15 @@ function drawMarks() {
   const save = el('button', 'Export', () => {
     const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(marks, null, 1)], { type: 'application/json' })); a.download = 'borgomanero-marks.json'; a.click(); URL.revokeObjectURL(a.href)
   })
+  const tick = el('input'); tick.type = 'checkbox'; tick.checked = showPins; tick.style.cssText = 'width:auto;margin:0 6px 0 0'; tick.onchange = () => setPins(tick.checked)
+  const layer = el('label'); layer.style.cssText = 'display:flex;align-items:center;margin:0 0 8px;cursor:pointer'; layer.append(tick, 'Show the pins on the map (V)')
   const bar = el('div'); bar.style.cssText = 'display:flex;gap:8px'; bar.append(save, el('button', 'Import', () => pick.click()), pick)
-  listEl.replaceChildren(el('h2', `Your marks (${marks.length})`), el('p', 'Red: a building that is not in the records. Orange: a candidate to check; ✓ confirms it, × dismisses it. Point at a spot and press M to add your own. Kept in this browser only; Export saves them to a file.'), list, bar)
+  listEl.replaceChildren(el('h2', `Your marks (${marks.length})`), el('p', 'Red: a building that is not in the records. Orange: a candidate to check; ✓ confirms it, × dismisses it. Point at a spot and press M to add your own. Your changes are kept in this browser only; Export saves them to a file.'), layer, list, bar)
 }
 function saveMarks() { try { localStorage.setItem('borgomanero.marks', JSON.stringify(marks)) } catch (e) {} drawMarks() }
 function addMark(x, z, note = '') { marks.push({ x: +x.toFixed(1), z: +z.toFixed(1), note, at: new Date().toISOString().slice(0, 10) }); saveMarks() }
 function placeMarks() {
-  if (!camera || !marks.length) return
+  if (!camera || !marks.length || !showPins) return
   const { eye, forward, right, up, tan, aspect } = camera, w = canvas.clientWidth, h = canvas.clientHeight
   const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
   marks.forEach((m, i) => {
@@ -2291,6 +2297,7 @@ function placeMarks() {
     e.style.transform = `translate(${((dot3(v, right) / (zc * tan * aspect) * .5 + .5) * w).toFixed(1)}px,${((.5 - dot3(v, up) / (zc * tan) * .5) * h).toFixed(1)}px)`
   })
 }
+marksEl.hidden = !showPins
 drawMarks()
 let current = pose()
 function nextView(step = 1) {
@@ -2315,6 +2322,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'f' || e.key === 'F') fullscreen()
   else if (e.key === 'p' || e.key === 'P') where.hidden = !where.hidden
   else if (e.key === 'l' || e.key === 'L') listEl.hidden = !listEl.hidden
+  else if (e.key === 'v' || e.key === 'V') setPins(!showPins)
   else if (e.key === 'm' || e.key === 'M') {
     const at = spotAt(pointerAt[0], pointerAt[1])
     if (at) { held.clear(); const note = prompt('What is here that the records do not show? (a short note)', ''); if (note != null) { addMark(at[0], at[1], note); listEl.hidden = false } }

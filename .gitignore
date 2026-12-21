@@ -4,4 +4,3 @@ photos/
 .DS_Store
 __pycache__/
 build/head.json
-build/findings.json

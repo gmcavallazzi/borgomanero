@@ -1,0 +1,178 @@
+[
+ {
+  "id": "matteotti-1",
+  "x": -168,
+  "z": 172,
+  "status": "confirmed",
+  "note": "Roof 1: not in the cadastral map (checked 21 Dec 2026)",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "matteotti-2",
+  "x": -167,
+  "z": 180,
+  "status": "confirmed",
+  "note": "Roof 2: not in the cadastral map (checked 21 Dec 2026)",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "matteotti-3",
+  "x": -164,
+  "z": 193,
+  "status": "confirmed",
+  "note": "Roof 3: not in the cadastral map (checked 21 Dec 2026)",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-1",
+  "x": -16.9,
+  "z": -156.1,
+  "status": "candidate",
+  "note": "Candidate: about 188 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-2",
+  "x": -30.9,
+  "z": 39.1,
+  "status": "candidate",
+  "note": "Candidate: about 169 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-3",
+  "x": -6.6,
+  "z": -138.8,
+  "status": "candidate",
+  "note": "Candidate: about 148 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-4",
+  "x": -70.7,
+  "z": 62.1,
+  "status": "candidate",
+  "note": "Candidate: about 130 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-5",
+  "x": 33.7,
+  "z": 2.0,
+  "status": "candidate",
+  "note": "Candidate: about 115 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-7",
+  "x": -0.8,
+  "z": -6.9,
+  "status": "candidate",
+  "note": "Candidate: about 52 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-8",
+  "x": -17.5,
+  "z": 2.8,
+  "status": "candidate",
+  "note": "Candidate: about 45 m² of roof with no record under it; uncertain: on the join between two cadastral map sheets",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-9",
+  "x": 160.6,
+  "z": 14.0,
+  "status": "candidate",
+  "note": "Candidate: about 45 m² of roof with no record under it; small roof in the car park",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-10",
+  "x": -148.5,
+  "z": 129.2,
+  "status": "candidate",
+  "note": "Candidate: about 45 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-11",
+  "x": -108.7,
+  "z": 0.9,
+  "status": "candidate",
+  "note": "Candidate: about 33 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-14",
+  "x": 170.6,
+  "z": -81.0,
+  "status": "candidate",
+  "note": "Candidate: about 26 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-15",
+  "x": 83.8,
+  "z": -88.3,
+  "status": "candidate",
+  "note": "Candidate: about 19 m² of roof with no record under it; small roof in a courtyard",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-17",
+  "x": -53.2,
+  "z": -139.6,
+  "status": "candidate",
+  "note": "Candidate: about 17 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-20",
+  "x": 57.6,
+  "z": -11.4,
+  "status": "candidate",
+  "note": "Candidate: about 16 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-21",
+  "x": -19.1,
+  "z": 78.2,
+  "status": "candidate",
+  "note": "Candidate: about 16 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-22",
+  "x": -101.7,
+  "z": 80.7,
+  "status": "candidate",
+  "note": "Candidate: about 16 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-24",
+  "x": -180.9,
+  "z": -56.8,
+  "status": "candidate",
+  "note": "Candidate: about 14 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-25",
+  "x": 24.9,
+  "z": -172.6,
+  "status": "candidate",
+  "note": "Candidate: about 13 m² of roof with no record under it",
+  "at": "2026-12-21"
+ },
+ {
+  "id": "scan1-26",
+  "x": 37.3,
+  "z": -70.9,
+  "status": "candidate",
+  "note": "Candidate: about 13 m² of roof with no record under it",
+  "at": "2026-12-21"
+ }
+]
